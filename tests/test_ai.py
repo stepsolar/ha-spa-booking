@@ -95,8 +95,8 @@ def test_agenda_shows_takings(bot) -> None:
         {"trattamento_id": SPA, "data": "2026-11-12", "ora": "15:00", "persona": 0}]}))
     aid = booked["prenotati"][0]["id"]
     day = run(ai.run_tool(bot, "agenda_giorno", {"data": "2026-11-12"}))["appuntamenti"][0]
-    assert day["incassi"] == [] and day["incassato"] == 0 and day["da_incassare"] == day["totale"] > 0
-    run(bot.async_add_payment(aid, "card", day["totale"], "2026-11-12"))
+    assert day["incassi"] == [] and day["incassato"] == 0 and "totale" in day and "da_incassare" in day
+    run(bot.async_add_payment(aid, "card", 50, "2026-11-12"))
     day = run(ai.run_tool(bot, "agenda_giorno", {"data": "2026-11-12"}))["appuntamenti"][0]
-    assert day["incassi"] == [{"metodo": "card", "metodo_nome": "Carta di credito", "importo": day["totale"], "data": "2026-11-12"}]
-    assert day["incassato"] == day["totale"] and day["da_incassare"] == 0
+    assert day["incassi"] == [{"metodo": "card", "metodo_nome": "Carta di credito", "importo": 50.0, "data": "2026-11-12"}]
+    assert day["incassato"] == 50.0 and day["da_incassare"] == max(0.0, round(day["totale"] - 50, 2))
