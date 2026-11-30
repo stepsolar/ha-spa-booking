@@ -69,7 +69,7 @@ curl -s https://<home-assistant>/api/spa_booking/ai/call \
 | `disponibilita` | Consultare | `data`, `trattamento_id`, `persone` → orari liberi |
 | `verifica_voucher` | Consultare | `codice` → valido, scadenza, credito, trattamenti |
 | `cerca_cliente` | Ospiti e agenda | `testo` (telefono o nome) → ospiti e prossimi appuntamenti |
-| `agenda_giorno` | Ospiti e agenda | `data` → appuntamenti del giorno |
+| `agenda_giorno` | Ospiti e agenda | `data` → appuntamenti del giorno, con `incassi` [{`metodo`, `metodo_nome`, `importo`, `data`}], `totale`, `incassato`, `da_incassare` |
 | `crea_richiesta` | Richieste | `nome`, `cognome`, `telefono`, `email`, `data`, `persone`, `voci` [{`trattamento_id`, `ora`, `persona`, `pacchetto`}], `note` → codice della richiesta (la conferma la reception) |
 | `crea_prenotazione` | Prenotazioni | `cliente` {`nome`, `cognome`, `telefono`, `email`}, `voci` [{`trattamento_id`, `data`, `ora`, `persona`, `pacchetto`}], `in_attesa`, `note` → appuntamenti inseriti |
 | `sposta_prenotazione` | Spostare e annullare | `appuntamento_id`, `data`, `ora`, `avvisa_ospite` |

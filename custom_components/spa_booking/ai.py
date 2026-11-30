@@ -38,7 +38,7 @@ from aiohttp import web
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, KEY_SETTINGS, VOUCHER_ACTIVE
+from .const import DOMAIN, KEY_SETTINGS, PAYMENT_METHODS, VOUCHER_ACTIVE
 from .coordinator import ACTOR, SpaBookingCoordinator
 from .exceptions import SpaBookingError, ValidationError
 from .normalize import _norm_clock
@@ -120,6 +120,34 @@ def _appointment_view(coordinator: SpaBookingCoordinator, appointment: dict[str,
         "operatrice": operator.get("name") or "",
         "prezzo": payload.get("price"),
         "gruppo": appointment.get("batch_id") or "",
+        **_payment_view(coordinator, appointment),
+    }
+
+
+#: 3.23.3: method names the assistant reads, as the card shows them.
+_METHOD_LABELS = {name: label for name, label, _ in PAYMENT_METHODS}
+
+
+def _payment_view(coordinator: SpaBookingCoordinator, appointment: dict[str, Any]) -> dict[str, Any]:
+    """3.23.3: what was taken on an appointment, for receipts made elsewhere.
+
+    The takings registered at the desk (method, amount, day) and the totals:
+    an app that issues the fiscal receipt reads the real payment way here.
+    """
+    totals = coordinator._payment_totals(appointment)
+    return {
+        "incassi": [
+            {
+                "metodo": item.get("method") or "",
+                "metodo_nome": _METHOD_LABELS.get(item.get("method") or "", item.get("method") or ""),
+                "importo": item.get("amount"),
+                "data": item.get("date") or "",
+            }
+            for item in appointment.get("payments") or []
+        ],
+        "totale": totals["total"],
+        "incassato": totals["collected"],
+        "da_incassare": totals["due"],
     }
 
 

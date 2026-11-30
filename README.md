@@ -111,6 +111,13 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.23.3** — (serve il riavvio di Home Assistant)
+  - **Assistente IA: incassi negli appuntamenti**: `agenda_giorno`,
+    `cerca_cliente` e gli altri strumenti che restituiscono un appuntamento
+    ora riportano anche gli incassi registrati (metodo, importo, giorno), il
+    totale, l'incassato e quanto resta da incassare. Serve a chi emette la
+    ricevuta fiscale fuori da Spa Booking (Gestione Hotel) per usare il
+    pagamento reale.
 - **v3.23.2** — (serve il riavvio di Home Assistant)
   - **Spa Booking Web: icone mancanti**: 30 icone aggiunte nelle ultime
     versioni (occhio dei menu, lucchetti, Crea clienti, Assegna punti, letti
