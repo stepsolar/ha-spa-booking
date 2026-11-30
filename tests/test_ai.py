@@ -85,3 +85,18 @@ def test_mcp(bot) -> None:
     bad = run(view._one(bot, {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "crea_prenotazione"}}))
     assert bad["result"]["isError"] is True
     assert run(view._one(bot, {"jsonrpc": "2.0", "id": 5, "method": "nope"}))["error"]["code"] == -32601
+
+
+def test_agenda_shows_takings(bot) -> None:
+    """3.23.3: the day's appointments carry the takings, for receipts made in Gestione Hotel."""
+    bot._data[KEY_SETTINGS]["ai_permissions"] = ["read", "clients", "bookings"]
+    guest = {"nome": "Anna", "cognome": "Rossi", "telefono": "347 1234567"}
+    booked = run(ai.run_tool(bot, "crea_prenotazione", {"cliente": guest, "voci": [
+        {"trattamento_id": MASSAGE, "data": "2026-11-12", "ora": "15:00", "persona": 0}]}))
+    aid = booked["prenotati"][0]["id"]
+    day = run(ai.run_tool(bot, "agenda_giorno", {"data": "2026-11-12"}))["appuntamenti"][0]
+    assert day["incassi"] == [] and day["incassato"] == 0 and day["da_incassare"] == day["totale"] > 0
+    run(bot.async_add_payment(aid, "card", day["totale"], "2026-11-12"))
+    day = run(ai.run_tool(bot, "agenda_giorno", {"data": "2026-11-12"}))["appuntamenti"][0]
+    assert day["incassi"] == [{"metodo": "card", "metodo_nome": "Carta di credito", "importo": day["totale"], "data": "2026-11-12"}]
+    assert day["incassato"] == day["totale"] and day["da_incassare"] == 0
