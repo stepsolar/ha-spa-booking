@@ -111,6 +111,11 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.24.1** — (serve il riavvio di Home Assistant)
+  - **Controlli della CI di nuovo verdi**: il campo «Giorni prenotabili» di
+    `add_category` / `update_category` usa il selettore a scelta multipla
+    di Home Assistant (Hassfest); il repository ha la licenza **Apache 2.0**
+    (HACS); i test seguono la versione attuale di Home Assistant.
 - **v3.24.0** — (serve il riavvio di Home Assistant)
   - **Pacchetti rifatti**: in Configurazione › Pacchetti si creano i
     pacchetti (nome, persone, trattamenti per persona, accessori inclusi,
@@ -1188,6 +1193,8 @@ apri una pull request: `main` resta sempre installabile.
 - **v2.0.0–2.0.4**: backup JSON completo, editor di gruppo multi-riga.
 
 ## Licenza e autore
+
+Rilasciato con licenza [Apache 2.0](LICENSE).
 
 Autore: stepsolar. Segnalazioni e proposte:
 `https://github.com/stepsolar/ha-spa-booking/issues`.

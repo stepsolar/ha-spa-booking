@@ -54,6 +54,10 @@ def build_coordinator(data: dict[str, Any] | None = None) -> SpaBookingCoordinat
     hass = MagicMock()
     hass.async_add_executor_job = _executor
     hass.services.has_service.return_value = False
+    # No public address configured: get_url() raises NoURLAvailableError, as
+    # in a fresh Home Assistant, instead of choking on a mock.
+    hass.config.external_url = None
+    hass.config.internal_url = None
     coordinator.hass = hass
     coordinator.entry = MagicMock(entry_id="test_entry", data={}, title="Spa")
     coordinator._store = _FakeStore()
