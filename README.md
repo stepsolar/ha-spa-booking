@@ -111,6 +111,14 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.24.2** — (serve il riavvio di Home Assistant)
+  - **Accessori pagati una volta per persona**: in una prenotazione con più
+    trattamenti per persona l'accessorio si contava su ogni trattamento
+    (PZ95Q: 360 € nella scheda, 330 € in modifica). Ora si paga una volta,
+    sul primo trattamento: scheda, incassi, messaggi e modifica danno lo
+    stesso totale.
+  - **Pacchetti per una persona creati qui** nel menu dei pacchetti
+    (reception e modulo web), con gli interruttori Modulo web e Reception.
 - **v3.24.1** — (serve il riavvio di Home Assistant)
   - **Controlli della CI di nuovo verdi**: il campo «Giorni prenotabili» di
     `add_category` / `update_category` usa il selettore a scelta multipla

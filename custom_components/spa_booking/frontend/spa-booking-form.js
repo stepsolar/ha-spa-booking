@@ -46,8 +46,8 @@
       treatments: "Trattamenti", time: "Orario", noSlots: "Nessun orario libero in questa data.",
       loading: "Caricamento…", sameAs1: "Come la persona 1", fromVoucher: "dal voucher",
       choosePkg: "Scegli un pacchetto…", addTreatment: "Scegli un trattamento…", addAnother: "Aggiungi un altro trattamento…",
-      packages: "Pacchetti", packagesHint: "Siete in coppia o in gruppo? Scegliete un pacchetto: ogni coppia può prenderne uno diverso.",
-      people2: "{n} persone", inPackage: "nel pacchetto", removePkg: "Togli", withExtras: "con {x}",
+      packages: "Pacchetti", packagesHint: "Scegliete un pacchetto: chi è in coppia o in gruppo può prenderne uno diverso per ogni coppia.",
+      people1: "1 persona", people2: "{n} persone", inPackage: "nel pacchetto", removePkg: "Togli", withExtras: "con {x}",
       first: "Nome", last: "Cognome", phone: "Telefono", phoneHint: "Ti confermiamo l'orario su WhatsApp.",
       email: "Email", notes: "Note", notesPh: "Allergie, preferenze, orario migliore…",
       total: "Totale indicativo", when: "Data", contact: "Contatto",
@@ -73,8 +73,8 @@
       treatments: "Treatments", time: "Time", noSlots: "No free time on this date.",
       loading: "Loading…", sameAs1: "Same as guest 1", fromVoucher: "from the voucher",
       choosePkg: "Choose a package…", addTreatment: "Choose a treatment…", addAnother: "Add another treatment…",
-      packages: "Packages", packagesHint: "Coming as a couple or a group? Choose a package: each couple can take a different one.",
-      people2: "{n} guests", inPackage: "in the package", removePkg: "Remove", withExtras: "with {x}",
+      packages: "Packages", packagesHint: "Choose a package: couples and groups can take a different one for each couple.",
+      people1: "1 guest", people2: "{n} guests", inPackage: "in the package", removePkg: "Remove", withExtras: "with {x}",
       first: "First name", last: "Last name", phone: "Phone", phoneHint: "We confirm the time on WhatsApp.",
       email: "Email", notes: "Notes", notesPh: "Allergies, preferences, best time…",
       total: "Estimated total", when: "Date", contact: "Contact",
@@ -99,8 +99,8 @@
       treatments: "Behandlungen", time: "Uhrzeit", noSlots: "An diesem Tag ist keine Uhrzeit frei.",
       loading: "Wird geladen…", sameAs1: "Wie Person 1", fromVoucher: "aus dem Gutschein",
       choosePkg: "Paket wählen…", addTreatment: "Behandlung wählen…", addAnother: "Weitere Behandlung hinzufügen…",
-      packages: "Pakete", packagesHint: "Zu zweit oder in der Gruppe? Wählen Sie ein Paket: jedes Paar kann ein anderes nehmen.",
-      people2: "{n} Personen", inPackage: "im Paket", removePkg: "Entfernen", withExtras: "mit {x}",
+      packages: "Pakete", packagesHint: "Wählen Sie ein Paket: Paare und Gruppen können für jedes Paar ein anderes nehmen.",
+      people1: "1 Person", people2: "{n} Personen", inPackage: "im Paket", removePkg: "Entfernen", withExtras: "mit {x}",
       first: "Vorname", last: "Nachname", phone: "Telefon", phoneHint: "Wir bestätigen die Uhrzeit per WhatsApp.",
       email: "E-Mail", notes: "Hinweise", notesPh: "Allergien, Wünsche, beste Uhrzeit…",
       total: "Voraussichtlicher Preis", when: "Datum", contact: "Kontakt",
@@ -325,7 +325,8 @@
 
   function packagesBox() {
     var list = config.packages || [];
-    if (state.people < 2 || !list.length) return null;
+    // 3.24.2: one person can take a package made for one.
+    if (!list.length) return null;
     var box = h("div", { class: "pkgs" }, h("p", { class: "lbl" }, t("packages")), h("p", { class: "hint" }, t("packagesHint")));
     box.lastChild.style.margin = "0 0 8px";
     var used = {};
@@ -351,7 +352,7 @@
         if (pkg) addPackage(pkg);
       },
     }, [h("option", { value: "" }, t("choosePkg"))].concat(list.map(function (pkg) {
-      return h("option", { value: pkg.key }, pkg.name + " · " + t("people2", { n: pkg.people })
+      return h("option", { value: pkg.key }, pkg.name + " · " + (pkg.people === 1 ? t("people1") : t("people2", { n: pkg.people }))
         + (config.showPrices && pkg.price ? " · " + money(pkg.price) : ""));
     }))));
     return box;

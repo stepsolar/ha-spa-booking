@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.24.1";
+const CARD_VERSION = "3.24.2";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -2157,6 +2157,12 @@ class SpaBookingCard extends HTMLElement {
    * treatments (Configurazione › Shop online › Abbinamenti), with their
    * price, people and what each person gets.
    */
+  /** The packages of the menu (reception, website): for two or more people,
+   *  and those made here for one person too (3.24.2). */
+  _menuPackages() {
+    return this._shopPackages(1).filter((p) => p.people >= 2 || p.source === "local");
+  }
+
   _shopPackages(minPeople = 1) {
     const settings = (this._data && this._data.settings) || {};
     const mapping = settings.wp_product_map || {};
@@ -2302,8 +2308,10 @@ class SpaBookingCard extends HTMLElement {
   _packagesBlock() {
     const count = this._peopleCount();
     // Hidden in Configurazione › Pacchetti (2.8.11) stay out of the menu.
-    const packages = this._shopPackages(2).filter((p) => !p.hidden_desk);
-    if (count < 2 || !packages.length) return null;
+    // 3.24.2: the packages menu holds those for two or more people and the
+    // ones made here for one person too.
+    const packages = this._menuPackages().filter((p) => !p.hidden_desk);
+    if (count < 1 || !packages.length) return null;
     const used = new Map();
     this._formPersons().forEach((person, index) => {
       if (!person.package) return;
@@ -2320,9 +2328,9 @@ class SpaBookingCard extends HTMLElement {
         if (pkg) this._addPackage(pkg);
       } },
     },
-    el("option", { value: "" }, used.size ? "Aggiungi un altro pacchetto…" : "Scegli un pacchetto dello shop…"),
+    el("option", { value: "" }, used.size ? "Aggiungi un altro pacchetto…" : "Scegli un pacchetto…"),
     ...packages.map((pkg) => el("option", { value: pkg.key },
-      `${pkg.name} · ${pkg.people} persone${pkg.price != null ? ` · ${euro(pkg.price)}` : ""}`)));
+      `${pkg.name} · ${pkg.people === 1 ? "1 persona" : `${pkg.people} persone`}${pkg.price != null ? ` · ${euro(pkg.price)}` : ""}`)));
     const box = el("div", { class: "pk-box" },
       el("div", { class: "pk-line" }, el("ha-icon", { icon: "mdi:package-variant-closed" }), el("b", {}, "Pacchetti"), pick));
     if (used.size) {
@@ -8627,6 +8635,29 @@ class SpaBookingCard extends HTMLElement {
     return icons.length ? el("span", { class: "pay-icons" }, icons) : null;
   }
 
+  /**
+   * The accessories this booking pays (3.24.2), as the server: a person's
+   * accessory sits on each of her treatments of the booking, but is paid
+   * once, on the first one by time.
+   */
+  _chargedExtras(appointment) {
+    const extras = [...new Set(appointment.extras || [])];
+    const batch = appointment.batch_id;
+    if (!extras.length || !batch) return extras;
+    const person = appointment.person || 0;
+    const mine = [String(appointment.start || ""), String(appointment.id || "")];
+    const before = (other) => {
+      const key = [String(other.start || ""), String(other.id || "")];
+      return key[0] < mine[0] || (key[0] === mine[0] && key[1] < mine[1]);
+    };
+    const seen = new Set();
+    ((this._data && this._data.appointments) || []).forEach((other) => {
+      if (other.batch_id !== batch || other.id === appointment.id || (other.person || 0) !== person || other.status === "cancelled") return;
+      if (before(other)) (other.extras || []).forEach((id) => seen.add(id));
+    });
+    return extras.filter((id) => !seen.has(id));
+  }
+
   /** The accessories a package already pays, as the server: only those
    *  matched to it in Configurazione › Pacchetti; every other one is paid
    *  (3.20.7). Read from the mapping, so a package hidden from the menu
@@ -8645,7 +8676,7 @@ class SpaBookingCard extends HTMLElement {
     const agreed = appointment.price != null ? appointment.price
       : appointment.list_price != null ? appointment.list_price : catalogue;
     const included = appointment.extras_included ? this._includedExtras(appointment.package_key, appointment.extras) : new Set();
-    const extras = (appointment.extras || []).reduce((sum, id) => {
+    const extras = this._chargedExtras(appointment).reduce((sum, id) => {
       if (included.has(id)) return sum;
       const entry = this._accessory(id) || {};
       return sum + (Number(entry.price) || 0);
@@ -20045,9 +20076,9 @@ class SpaBookingCard extends HTMLElement {
             cat ? this._pkgChip(cat, "mdi:shape-outline") : null,
             tagItems.map((t) => this._pkgChip(t, "mdi:tag-outline"))) : null,
           pkg.note ? el("div", { class: "dim small" }, pkg.note) : null,
-          multi || pkg.off ? null : el("div", { class: "hint small" }, "Per 1 persona: si usa per i voucher, non nel menu dei pacchetti.")),
+          multi || local || pkg.off ? null : el("div", { class: "hint small" }, "Per 1 persona: si usa per i voucher, non nel menu dei pacchetti.")),
         el("div", { class: "pkg-side" },
-          multi && !pkg.off ? el("div", { class: "pkc-switches" },
+          (multi || local) && !pkg.off ? el("div", { class: "pkc-switches" },
             switchEl(pkg, "package_hidden_web", !pkg.hidden_web, "Modulo web"),
             switchEl(pkg, "package_hidden_desk", !pkg.hidden_desk, "Reception")) : null,
           canEdit ? el("button", { class: "icon-btn", title: local ? "Modifica pacchetto" : "Categoria e tag",
@@ -24238,7 +24269,7 @@ class SpaBookingCard extends HTMLElement {
       current ? `${this._clientName(current)} · codice ${current.code || "—"}` : ""));
     // 2.8.9: a couple's package needs more people: the full edit (the same
     // steps as Nuovo appuntamento) can add them and pick the package.
-    if (current && this._shopPackages(2).length && this._ownsAppointment(current)) {
+    if (current && this._menuPackages().length && this._ownsAppointment(current)) {
       wrap.appendChild(el("div", { class: "pk-box pk-hint" },
         el("div", { class: "pk-head" }, el("ha-icon", { icon: "mdi:package-variant-closed" }), el("b", {}, "Pacchetti dello shop"),
           el("span", { class: "dim small" }, "Per trasformarla in un pacchetto di coppia o di gruppo apri la modifica completa: lì aggiungi le persone e scegli il pacchetto.")),

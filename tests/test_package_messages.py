@@ -75,5 +75,6 @@ def test_package_without_accessories_pays_them_all(coordinator, freeze) -> None:
     for entry in coordinator._data["settings"]["wp_product_map"].values():
         entry["extras"] = []
     total = round(sum(coordinator._payment_totals(p)["total"] for p in payloads), 2)
-    # Persona 1 and 2 carry the 5 € accessory on both of their treatments.
-    assert total == 350 + 4 * 5
+    # Persona 1 and 2 carry the 5 € accessory on both of their treatments:
+    # paid once each (3.24.2).
+    assert total == 350 + 2 * 5

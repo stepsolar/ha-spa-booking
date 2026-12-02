@@ -258,7 +258,7 @@ class SpaBookingPublicTreatmentsView(_PublicView):
                            if isinstance(a, dict) and a.get("web_visible") is not False}
             packages = []
             # The whole section can be switched off (3.2.1).
-            for package in (coordinator.shop_packages(min_people=2) if settings.get("web_show_packages", True) else []):
+            for package in (coordinator.shop_packages(menu=True) if settings.get("web_show_packages", True) else []):
                 # Hidden from the website in Configurazione › Pacchetti (2.8.11).
                 if package.get("hidden_web") or not set(package["treatment_ids"]) <= visible:
                     continue
@@ -453,7 +453,7 @@ class SpaBookingPublicRequestView(_PublicView):
                 # Part of a shop package the guest chose (2.8.9).
                 package_key = str(entry.get("package_key") or "")[:40]
                 if package_key and coordinator._web_settings.get("web_show_packages", True) and package_key in {
-                    p["key"] for p in coordinator.shop_packages(min_people=2) if not p.get("hidden_web")
+                    p["key"] for p in coordinator.shop_packages(menu=True) if not p.get("hidden_web")
                 }:
                     item["package_key"] = package_key
                     item["package_group"] = str(entry.get("package_group") or package_key)[:40]

@@ -844,6 +844,22 @@ compare due volte, ognuno con le sue persone.
 |---|---|
 | ![Totali con accessori inclusi](anteprime/150-totali-pacchetto.png) | ![Riepilogo con accessori inclusi](anteprime/151-riepilogo-pacchetto.png) |
 
+
+**Pacchetti per una persona creati qui** (3.24.2): compaiono anche loro nel
+menu dei pacchetti di Nuovo appuntamento e Nuova richiesta e nel modulo del
+sito, con gli interruttori **Modulo web** e **Reception** come gli altri. I
+prodotti dello shop per una persona restano fuori dal menu (si usano per i
+voucher).
+
+| | |
+|---|---|
+| ![Pacchetto per una persona](anteprime/162-pacchetto-una-persona.png) | ![Menu dei pacchetti](anteprime/163-menu-pacchetti-reception.png) |
+
+**Accessori di una persona con più trattamenti** (3.24.2): l'accessorio
+scelto per una persona (per esempio il Drink) vale per tutta la
+prenotazione e si paga **una volta**, sul suo primo trattamento: ingresso +
+massaggio con Drink da 10 € = trattamenti + 10 €, non + 20 €.
+
 ### Accessori
 
 Kit, accappatoio, cuffia, ciabattine… con simbolo, prezzo e aliquota IVA.
