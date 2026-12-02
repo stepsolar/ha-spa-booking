@@ -3209,10 +3209,10 @@ class SpaBookingCard extends HTMLElement {
     node.appendChild(el("div", { class: "row tight wa-engine", role: "group", "aria-label": "Come invia WhatsApp la spa" },
       el("button", { class: `btn small ${!viaGh && !this._ghForm ? "primary" : ""}`, "aria-pressed": String(!viaGh && !this._ghForm), disabled: this._busy,
         on: { click: () => { this._ghForm = false; choose("integrated"); } } },
-        el("ha-icon", { icon: "mdi:cellphone-link" }), "Collegamento di Spa Booking"),
+        el("ha-icon", { icon: "mdi:whatsapp" }), "Collegamento di Spa Booking"),
       el("button", { class: `btn small ${viaGh || this._ghForm ? "primary" : ""}`, "aria-pressed": String(viaGh || !!this._ghForm), disabled: this._busy,
         on: { click: () => choose("gestione_hotel") } },
-        el("ha-icon", { icon: "mdi:office-building-outline" }), "WhatsApp di Gestione Hotel")));
+        el("ha-icon", { icon: "mdi:hotel" }), "WhatsApp di Gestione Hotel")));
     if (viaGh || this._ghForm) return this._ghWhatsappBox(node, settings, viaGh);
     node.appendChild(el("div", { class: "hint" },
       "Spa Booking si collega da solo al numero dell'hotel, come WhatsApp Web: nessun add-on da installare."));
