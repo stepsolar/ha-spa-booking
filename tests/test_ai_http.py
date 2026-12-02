@@ -31,6 +31,7 @@ def test_http(freeze, sent):
     resp = run(view.post(_req(c, "POST", ai.MCP_URL, key, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})))
     assert resp.status == 200 and "listino" in resp.text
     resp = run(ai.SpaBookingAiCallView().post(_req(c, "POST", ai.CALL_URL, key, {"tool": "info_spa", "arguments": {}})))
-    assert resp.status == 200 and '"ok": true' in resp.text
+    # The JSON may come compact or spaced, depending on Home Assistant's encoder.
+    assert resp.status == 200 and json.loads(resp.text)["ok"] is True
     resp = run(view.post(_req(c, "POST", ai.MCP_URL, key, {"jsonrpc": "2.0", "method": "notifications/initialized"})))
     assert resp.status == 202
