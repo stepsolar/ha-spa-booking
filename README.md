@@ -111,6 +111,28 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.24.0** — (serve il riavvio di Home Assistant)
+  - **Pacchetti rifatti**: in Configurazione › Pacchetti si creano i
+    pacchetti (nome, persone, trattamenti per persona, accessori inclusi,
+    valore, nota, attivo/spento) accanto a quelli dello shop, e si usano
+    ovunque: Nuovo appuntamento, Nuova richiesta, voucher, modulo del sito,
+    messaggi. Due nuove schede, **Categorie** e **Tag**, con colore: ogni
+    pacchetto ha una categoria e i tag che servono; la lista si filtra per
+    categoria, tag e nome. Ai pacchetti dello shop si assegnano categoria e
+    tag dalla matita.
+  - **Categorie dei trattamenti dentro Trattamenti**: non più una voce del
+    menu di Configurazione, ma una sotto-scheda «Trattamenti | Categorie».
+  - **Impostazioni › Menu**: l'ordine delle schede di Configurazione si
+    decide trascinandole (o con le frecce); «Ripristina» torna all'ordine
+    iniziale.
+  - **Accessori nella conferma all'ospite**: ogni appuntamento elenca gli
+    accessori scelti (con il prezzo); nuovo segnaposto `{accessori}`.
+  - **Riepilogo mensile per operatrice**: in Modifica operatore
+    l'interruttore «Invia il riepilogo mensile automatico».
+  - **Shop online**: la chiave del plugin non si vede più (solo le ultime 4
+    cifre); «Copia» la copia intera.
+  - **Sicurezza**: limite di richieste sui link pubblici (cancellazione
+    iscrizione, locandina dei partner, avviso dello shop).
 - **v3.23.3** — (serve il riavvio di Home Assistant)
   - **Assistente IA: incassi negli appuntamenti**: `agenda_giorno`,
     `cerca_cliente` e gli altri strumenti che restituiscono un appuntamento

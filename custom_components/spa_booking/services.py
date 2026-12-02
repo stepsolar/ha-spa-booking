@@ -752,6 +752,7 @@ ADD_OPERATOR_SCHEMA = vol.Schema(
         vol.Optional("notify_telegram", default=True): cv.boolean,
         vol.Optional("notify_service", default=""): cv.string,
         vol.Optional("notify_on_create", default=True): cv.boolean,
+        vol.Optional("report_monthly", default=True): cv.boolean,
         # Lower priority = asked sooner. Zero means "no particular order".
         vol.Optional("priority", default=0): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=999)
@@ -776,6 +777,7 @@ UPDATE_OPERATOR_SCHEMA = vol.Schema(
         vol.Optional("notify_telegram"): vol.Any(cv.boolean, None),
         vol.Optional("notify_service"): vol.Any(cv.string, None),
         vol.Optional("notify_on_create"): vol.Any(cv.boolean, None),
+        vol.Optional("report_monthly"): vol.Any(cv.boolean, None),
         vol.Optional("priority"): vol.Any(
             vol.All(vol.Coerce(int), vol.Range(min=0, max=999)), None
         ),
@@ -1041,6 +1043,12 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("package_hidden_web"): vol.Any([cv.string], None),
         vol.Optional("package_hidden_desk"): vol.Any([cv.string], None),
         vol.Optional("package_order"): vol.Any([cv.string], None),
+        # 3.24.0: packages made here, their categories and tags.
+        vol.Optional("packages"): vol.Any(vol.All(cv.ensure_list, [dict]), None),
+        vol.Optional("package_categories"): vol.Any(vol.All(cv.ensure_list, [dict]), None),
+        vol.Optional("package_tags"): vol.Any(vol.All(cv.ensure_list, [dict]), None),
+        vol.Optional("package_meta"): vol.Any(dict, None),
+        vol.Optional("cfg_tab_order"): vol.Any([cv.string], None),
         vol.Optional("partner_discount_pct"): vol.Any(vol.Coerce(float), None),
         vol.Optional("partner_reward_points"): vol.Any(vol.Coerce(int), None),
         vol.Optional("partner_reward_value"): vol.Any(vol.Coerce(int), None),
@@ -2809,6 +2817,7 @@ async def _async_add_operator(call: ServiceCall) -> ServiceResponse:
         notify_telegram=call.data["notify_telegram"],
         notify_service=call.data["notify_service"],
         notify_on_create=call.data["notify_on_create"],
+        report_monthly=call.data["report_monthly"],
         priority=call.data["priority"],
         gender=call.data.get("gender", ""),
         active=call.data["active"],
@@ -2831,6 +2840,7 @@ async def _async_update_operator(call: ServiceCall) -> ServiceResponse:
         notify_telegram=data.get("notify_telegram"),
         notify_service=data.get("notify_service"),
         notify_on_create=data.get("notify_on_create"),
+        report_monthly=data.get("report_monthly"),
         priority=data.get("priority"),
         gender=data.get("gender"),
         active=data.get("active"),

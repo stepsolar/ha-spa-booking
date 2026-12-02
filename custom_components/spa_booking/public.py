@@ -70,7 +70,8 @@ _MAX_VOUCHER = 32
 #: ``use_x_forwarded_for`` every guest shares the proxy's address), tight
 #: enough that nobody can probe voucher codes or flood the Richieste list.
 _RATE_WINDOW_SECONDS = 600
-_RATE_LIMITS = {"read": 600, "voucher": 30, "request": 20, "ai": 1200}
+# "link" (3.24.0): the unauthenticated links (unsubscribe, poster, shop ping).
+_RATE_LIMITS = {"read": 600, "voucher": 30, "request": 20, "ai": 1200, "link": 120}
 _MAX_TRACKED_ADDRESSES = 2048
 
 

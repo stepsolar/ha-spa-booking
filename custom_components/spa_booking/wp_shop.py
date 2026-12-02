@@ -204,10 +204,15 @@ class WpNotifyView(HomeAssistantView):
     requires_auth = False
 
     async def post(self, request: web.Request) -> web.Response:
+        from .public import RATE_LIMITER
+
         hass = request.app[KEY_HASS]
         coordinator = hass.data.get(DOMAIN)
         if coordinator is None:
             return web.Response(status=404, text="Not found")
+        # 3.24.0: a key guessed over and over is cut off.
+        if not RATE_LIMITER.allow("link", str(request.remote or "")):
+            return web.Response(status=429, text="Too many requests")
         settings = coordinator._data.get("settings", {})
         secret = str(settings.get("wp_secret") or "")
         given = str(request.headers.get("X-Spa-Booking-Key") or "")

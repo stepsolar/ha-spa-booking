@@ -732,6 +732,9 @@ sinistra, sul telefono una striscia di icone. In ogni pagina la barra
 
 ### Categorie
 
+Dalla 3.24.0 le categorie dei trattamenti stanno in **Configurazione ›
+Trattamenti › Categorie**, non più come voce a sé del menu.
+
 Ogni categoria ha un colore, se richiede un'operatrice, la **pausa** dopo i
 trattamenti, i **giorni** e le **fasce** di mattina e pomeriggio in cui
 accetta prenotazioni, e **Non sovrapporre con**: le categorie con cui non
@@ -798,12 +801,24 @@ chiudere). L'ordine vale per il sito e per tutti i menu.
 
 ### Pacchetti
 
-I pacchetti dello shop abbinati ai trattamenti: persone, trattamenti per
-persona, accessori e prezzo. Due spunte decidono dove si vedono (**Modulo
-web**, **Nuovo appuntamento e richiesta**) e si trascinano per cambiare
-l'ordine. Gli abbinamenti si cambiano in Shop online. Per togliere dal
-modulo del sito l'intera sezione Pacchetti c'è «Mostra la sezione
-Pacchetti» in Impostazioni › Sito web.
+Tre schede: **Pacchetti**, **Categorie**, **Tag** (3.24.0).
+
+**Pacchetti**: quelli creati qui («Creato qui») e quelli dello shop
+abbinati ai trattamenti («Shop»), in un'unica lista. **Nuovo pacchetto**
+chiede nome, persone, trattamenti (uguali per ogni persona), accessori
+inclusi, valore del pacchetto (per tutte le persone; sotto si vede il
+prezzo a listino), categoria, tag, nota e se è attivo. Un pacchetto spento
+resta in fondo alla lista ma non si può scegliere. Dei pacchetti dello shop
+la matita cambia solo categoria e tag: trattamenti, accessori e persone si
+cambiano in Shop online, il prezzo è quello del sito. Due spunte decidono
+dove si vedono (**Modulo web**, **Reception**) e si trascinano per cambiare
+l'ordine; in alto si cerca per nome e si filtra per categoria o tag. Per
+togliere dal modulo del sito l'intera sezione Pacchetti c'è «Mostra la
+sezione Pacchetti» in Impostazioni › Sito web.
+
+**Categorie** e **Tag**: si aggiungono con nome e colore, si rinominano,
+si riordinano e si eliminano (un'eliminazione li toglie anche dai
+pacchetti). Ogni pacchetto ha una categoria e quanti tag servono.
 
 ![Pacchetti](anteprime/74-config-pacchetti.png)
 
@@ -1074,6 +1089,9 @@ che cambi vale solo per quell'utente e si conferma con **Salva menu**.
 
 ### Impostazioni
 
+- **Menu** (3.24.0): l'ordine delle schede di Configurazione, per tutti gli
+  utenti. Si trascina la maniglia ⋮⋮ o si usano le frecce; Impostazioni
+  resta sempre in fondo. «Ripristina l'ordine iniziale» torna al solito.
 - **Generale**: aspetto (Segui Home Assistant, Chiaro, Scuro), titolo della
   card, **sottomenu sul telefono**, chat WhatsApp, versione.
 

@@ -141,7 +141,7 @@ def setting_tab(key: str) -> str:
         return "categorie"
     if key in ("treatments_order", "vat_default"):
         return "trattamenti"
-    if key in ("wp_product_map", "package_order") or key.startswith("package_hidden_"):
+    if key in ("wp_product_map", "packages") or key.startswith("package_"):
         return "pacchetti"
     if key == "accessories":
         return "accessori"
