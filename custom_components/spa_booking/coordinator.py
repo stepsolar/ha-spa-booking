@@ -3918,11 +3918,13 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return ({c: i for i, c in enumerate(cats)},
                 {t: i for i, t in enumerate(settings.get("treatments_order") or [])})
 
-    def shop_packages(self, min_people: int = 1) -> list[dict[str, Any]]:
+    def shop_packages(self, min_people: int = 1, menu: bool = False) -> list[dict[str, Any]]:
         """The shop products paired with treatments, as bookable packages (2.8.9).
 
         Each has its price (the shop's), how many people it is for, and the
-        treatments and accessories every one of them gets.
+        treatments and accessories every one of them gets. ``menu`` keeps
+        those of the packages menu (reception and website): for two or more
+        people, and the ones made here for one person too (3.24.2).
         """
         settings = self._data.get(KEY_SETTINGS, {})
         mapping = settings.get("wp_product_map") or {}
@@ -3944,7 +3946,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not treatments or len(treatments) != len(entry.get("treatment_ids") or []):
                 continue
             people = max(1, int(entry.get("people") or 1))
-            if people < min_people:
+            if people < min_people or (menu and people < 2 and not local):
                 continue
             labels = product if local else (meta.get(product.get("key")) or {})
             out.append({
@@ -4013,6 +4015,29 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return []
         entry = self._local_package(key) or (self._data.get(KEY_SETTINGS, {}).get("wp_product_map") or {}).get(str(key)) or {}
         return [str(e) for e in entry.get("extras") or [] if e]
+
+    def _charged_extras(self, appointment: dict[str, Any]) -> list[str]:
+        """The accessories this booking pays (3.24.2).
+
+        The card puts a person's accessories on each of her treatments of the
+        same booking: the drink is one, so it is paid once, on her first
+        treatment (by time); a later one pays only an accessory the earlier
+        ones do not have.
+        """
+        extras = list(dict.fromkeys(appointment.get("extras") or []))
+        batch = appointment.get("batch_id")
+        if not extras or not batch:
+            return extras
+        person = appointment.get("person") or 0
+        mine = (str(appointment.get("start") or ""), str(appointment.get("id") or ""))
+        seen: set[str] = set()
+        for other in self.appointments:
+            if (other.get("batch_id") != batch or other.get("id") == appointment.get("id")
+                    or (other.get("person") or 0) != person or other.get("status") == "cancelled"):
+                continue
+            if (str(other.get("start") or ""), str(other.get("id") or "")) < mine:
+                seen.update(other.get("extras") or [])
+        return [extra for extra in extras if extra not in seen]
 
     def _included_extras(self, appointment: dict[str, Any]) -> set[str]:
         """The accessories of a booking that its package already pays (3.20.6).
@@ -8209,7 +8234,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(item, dict) and item.get("id")
         }
         included = self._included_extras(appointment)
-        for extra_id in appointment.get("extras") or []:
+        for extra_id in self._charged_extras(appointment):
             if extra_id in included:
                 # 3.20.6: in the package, already paid with it.
                 continue
@@ -10922,7 +10947,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 line += f" · Persona {(payload.get('person') or 0) + 1}"
             # 3.24.0: the accessories the guest asked for, named in the
             # message, not only counted in the price.
-            accessories = self._accessory_text(payload, with_price=with_price)
+            # 3.24.2: an accessory of the person is named once, on the
+            # treatment that pays it.
+            accessories = self._accessory_text(
+                {**payload, "extras": self._charged_extras(payload)}, with_price=with_price)
             if accessories:
                 line += f" · con {accessories}"
             if with_price:
