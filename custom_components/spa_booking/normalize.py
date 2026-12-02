@@ -575,6 +575,8 @@ def _norm_operator(raw: dict[str, Any]) -> dict[str, Any]:
         "notify_telegram": bool(raw.get("notify_telegram", True)),
         "notify_service": str(raw.get("notify_service") or "").strip(),
         "notify_on_create": bool(raw.get("notify_on_create", True)),
+        # 3.24.0: her own monthly summary («Riepilogo personale»), on by default.
+        "report_monthly": bool(raw.get("report_monthly", True)),
         # Offers are tried in ascending priority order (lower = sooner); a
         # disabled operator receives no offers at all.
         "priority": priority,
@@ -1249,6 +1251,14 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         "package_hidden_web": sorted({str(k) for k in raw.get("package_hidden_web") or [] if k}),
         "package_hidden_desk": sorted({str(k) for k in raw.get("package_hidden_desk") or [] if k}),
         "package_order": [str(k) for k in dict.fromkeys(raw.get("package_order") or []) if k][:500],
+        # 3.24.0: packages made here (not sold on the shop), their categories
+        # and tags, and the category and tags of the shop's packages.
+        "packages": _norm_local_packages(raw.get("packages")),
+        "package_categories": _norm_package_labels(raw.get("package_categories"), "pcat"),
+        "package_tags": _norm_package_labels(raw.get("package_tags"), "ptag"),
+        "package_meta": _norm_package_meta(raw.get("package_meta")),
+        # 3.24.0: the order of the Configurazione menu (Impostazioni › Menu).
+        "cfg_tab_order": [str(k)[:40] for k in dict.fromkeys(raw.get("cfg_tab_order") or []) if k][:50],
         # Programma partner (2.8.6): the discount of the guests who book with a
         # partner's link, and the prize the partner's points turn into.
         "partner_discount_pct": _norm_pct(raw.get("partner_discount_pct")),
@@ -2463,6 +2473,73 @@ def _profiles(raw: Any) -> dict[str, dict[str, Any]]:
             "pin_hash": digest if salt else "",
         }
     return result
+
+
+def _norm_package_labels(raw: Any, prefix: str) -> list[dict[str, str]]:
+    """The categories or the tags of the packages (3.24.0): id, name, colour."""
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:60]
+        if not name:
+            continue
+        item_id = str(item.get("id") or "").strip()[:40] or _new_id(prefix)
+        if item_id in seen:
+            continue
+        seen.add(item_id)
+        out.append({"id": item_id, "name": name, "color": _norm_color(item.get("color"))})
+    return out[:200]
+
+
+def _norm_package_ref_ids(raw: Any) -> list[str]:
+    return [str(t)[:40] for t in dict.fromkeys(raw if isinstance(raw, list) else []) if t][:20]
+
+
+def _norm_local_packages(raw: Any) -> list[dict[str, Any]]:
+    """The packages made in Configurazione › Pacchetti (3.24.0).
+
+    Each is for ``people`` guests, every one of whom gets the same
+    treatments and accessories, for one price for the whole package.
+    """
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:120]
+        item_id = str(item.get("id") or "").strip()[:40]
+        if not item_id.startswith("pkg_"):
+            item_id = _new_id("pkg")
+        if not name or item_id in seen:
+            continue
+        seen.add(item_id)
+        price = _price_or_none(item.get("price"))
+        out.append({
+            "id": item_id,
+            "name": name,
+            "people": _norm_count(item.get("people"), 1, 10, 1),
+            "treatment_ids": _norm_package_ref_ids(item.get("treatment_ids")),
+            "extras": _norm_package_ref_ids(item.get("extras")),
+            "price": max(0.0, price) if price is not None else None,
+            "category_id": str(item.get("category_id") or "").strip()[:40],
+            "tag_ids": _norm_package_ref_ids(item.get("tag_ids")),
+            "note": str(item.get("note") or "").strip()[:300],
+            "active": bool(item.get("active", True)),
+        })
+    return out[:200]
+
+
+def _norm_package_meta(raw: Any) -> dict[str, dict[str, Any]]:
+    """Category and tags of the shop's packages, by product key (3.24.0)."""
+    out: dict[str, dict[str, Any]] = {}
+    for key, entry in (raw.items() if isinstance(raw, dict) else []):
+        if not isinstance(entry, dict) or not re.fullmatch(r"\d+:\d+", str(key)):
+            continue
+        out[str(key)] = {"category_id": str(entry.get("category_id") or "").strip()[:40],
+                         "tag_ids": _norm_package_ref_ids(entry.get("tag_ids"))}
+    return out
 
 
 def _norm_color(value: Any) -> str:

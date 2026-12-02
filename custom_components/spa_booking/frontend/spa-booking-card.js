@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.23.2";
+const CARD_VERSION = "3.24.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -165,7 +165,7 @@ const NOTIFY_MESSAGES = [
     title: "Conferma prenotazione", key: "summary_message",
     when: () => "Quando si conferma", auto: () => false,
     description: "Il riepilogo che l'ospite riceve quando la prenotazione è confermata. Per più persone parte un solo messaggio.",
-    chips: [["{nome}", "Nome"], ["{cognome}", "Cognome"], ["{data}", "Giorno"], ["{appuntamenti}", "Un appuntamento per riga"],
+    chips: [["{nome}", "Nome"], ["{cognome}", "Cognome"], ["{data}", "Giorno"], ["{appuntamenti}", "Un appuntamento per riga"], ["{accessori}", "Accessori"],
       ["{codice}", "Codice prenotazione"], ["{hotel}", "Intestazione"], ["{ora}", "Primo inizio"], ["{fine}", "Ultima fine"],
       ["{totale}", "Prezzo"], ["{sconto}", "Sconto (la riga sparisce se non c'è)"], ["{acconto}", "Acconto"], ["{versato}", "Incassato"], ["{residuo}", "Da saldare"], ["{pagamenti}", "Versamenti"]],
     options: (draft, changed) => [
@@ -177,7 +177,7 @@ const NOTIFY_MESSAGES = [
     title: "Modifica della prenotazione", key: "change_message",
     when: () => "Dopo una modifica, se scegli «Invia»", auto: () => false,
     description: "Al posto della conferma, quando la prenotazione è stata spostata o ha cambiato trattamento: dice all'ospite che è stata modificata ed è confermata così. Per più persone parte un solo messaggio.",
-    chips: [["{nome}", "Nome"], ["{cognome}", "Cognome"], ["{data}", "Giorno"], ["{appuntamenti}", "Un appuntamento per riga"],
+    chips: [["{nome}", "Nome"], ["{cognome}", "Cognome"], ["{data}", "Giorno"], ["{appuntamenti}", "Un appuntamento per riga"], ["{accessori}", "Accessori"],
       ["{codice}", "Codice prenotazione"], ["{hotel}", "Intestazione"], ["{ora}", "Primo inizio"], ["{fine}", "Ultima fine"],
       ["{totale}", "Prezzo"], ["{sconto}", "Sconto (la riga sparisce se non c'è)"], ["{acconto}", "Acconto"], ["{versato}", "Incassato"], ["{residuo}", "Da saldare"], ["{pagamenti}", "Versamenti"]],
   },
@@ -479,7 +479,9 @@ const SPA_TABS = [
 ];
 
 const CFG_TABS = [
-  { id: "categorie", label: "Categorie", icon: "mdi:tag-outline" },
+  // 3.24.0: shown inside Trattamenti, not in the menu; kept here for the
+  // eyes of Accessi › Menu visibili.
+  { id: "categorie", label: "Categorie trattamenti", icon: "mdi:tag-outline" },
   { id: "trattamenti", label: "Trattamenti", icon: "mdi:spa-outline" },
   { id: "pacchetti", label: "Pacchetti", icon: "mdi:package-variant-closed" },
   { id: "accessori", label: "Accessori", icon: "mdi:gift-outline" },
@@ -2161,14 +2163,21 @@ class SpaBookingCard extends HTMLElement {
     // In the order set in Configurazione › Pacchetti (2.8.12).
     const order = settings.package_order || [];
     const rank = (key) => { const i = order.indexOf(key); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
-    return [...(settings.wp_products || [])].sort((a, b) => rank(a.key) - rank(b.key)).map((product) => {
-      const entry = mapping[product.key] || {};
+    // 3.24.0: the packages made here sit beside the shop's, in one order.
+    const meta = settings.package_meta || {};
+    const local = (settings.packages || []).filter((p) => p && p.id && p.active !== false)
+      .map((p) => ({ ...p, key: p.id, source: "local" }));
+    return [...(settings.wp_products || []), ...local].sort((a, b) => rank(a.key) - rank(b.key)).map((product) => {
+      const own = product.source === "local";
+      const entry = own ? product : (mapping[product.key] || {});
+      const labels = own ? product : (meta[product.key] || {});
       const ids = (entry.treatment_ids || []).filter(Boolean);
       if (!ids.length || !ids.every((id) => { const t = this._lookup.treatment.get(id); return t && t.active !== false; })) return null;
       const people = Math.max(1, Number(entry.people) || 1);
       if (people < minPeople) return null;
       return { key: product.key, name: product.name || "", price: product.price != null ? Number(product.price) : null,
         people, treatment_ids: ids, extras: (entry.extras || []).filter(Boolean), note: entry.note || "", image: product.image || "",
+        source: own ? "local" : "shop", category_id: labels.category_id || "", tag_ids: [...(labels.tag_ids || [])],
         hidden_web: (settings.package_hidden_web || []).includes(product.key),
         hidden_desk: (settings.package_hidden_desk || []).includes(product.key) };
     }).filter(Boolean);
@@ -15250,7 +15259,7 @@ class SpaBookingCard extends HTMLElement {
     const wrap = el("div", { class: "stack nt" });
     wrap.appendChild(this._sectionHead("mdi:cog-outline", "Impostazioni", "Aspetto della card, dati di fatturazione, sito web, intelligenza artificiale, dati e backup."));
     wrap.appendChild(el("div", { class: "nt-tabs", role: "tablist" },
-      [["generale", "mdi:palette-outline", "Generale"], ["fatturazione", "mdi:receipt-text-outline", "Dati fatturazione"], ["sito", "mdi:web", "Sito web"], ["ia", "mdi:robot-outline", "Intelligenza artificiale"], ["dati", "mdi:database-outline", "Dati e backup"]]
+      [["generale", "mdi:palette-outline", "Generale"], ["fatturazione", "mdi:receipt-text-outline", "Dati fatturazione"], ["sito", "mdi:web", "Sito web"], ["menu", "mdi:menu", "Menu"], ["ia", "mdi:robot-outline", "Intelligenza artificiale"], ["dati", "mdi:database-outline", "Dati e backup"]]
         // 3.21.0: the AI keys stay with the administrators.
         .filter(([id]) => id !== "ia" || this._userLevel() === "admin")
         .map(([id, icon, label]) => el("button", {
@@ -15262,6 +15271,7 @@ class SpaBookingCard extends HTMLElement {
     if (tab === "sito") wrap.appendChild(this._settingsWeb(draft, changed));
     if (tab === "ia" && this._userLevel() === "admin") wrap.appendChild(this._settingsAi(draft, changed));
     if (tab === "dati") wrap.appendChild(this._settingsData());
+    if (tab === "menu") wrap.appendChild(this._settingsMenu());
     wrap.appendChild(this._pageSaveBar("set", () => this._saveSettingsPage(), () => { this._setDraft = null; this._render(); }));
     return wrap;
   }
@@ -18260,6 +18270,94 @@ class SpaBookingCard extends HTMLElement {
     return CFG_TABS.filter((tab) => (tab.id === "accessi" ? this._userLevel() === "admin" : this._menuOn(`config.${tab.id}`)));
   }
 
+  /**
+   * The Configurazione menu as it is drawn (3.24.0): Categorie lives inside
+   * Trattamenti, and the order is the one set in Impostazioni › Menu.
+   */
+  _navCfgTabs() {
+    const visible = this._visibleCfgTabs();
+    const ids = new Set(visible.map((tab) => tab.id));
+    const tabs = visible.filter((tab) => tab.id !== "categorie");
+    if (ids.has("categorie") && !ids.has("trattamenti")) tabs.push(CFG_TABS.find((tab) => tab.id === "trattamenti"));
+    return this._orderCfgTabs(tabs);
+  }
+
+  _orderCfgTabs(tabs) {
+    const order = ((this._data && this._data.settings) || {}).cfg_tab_order || [];
+    const base = CFG_TABS.map((tab) => tab.id);
+    const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length + base.indexOf(id) : i; };
+    return [...tabs].sort((a, b) => rank(a.id) - rank(b.id));
+  }
+
+  /**
+   * Impostazioni › Menu (3.24.0): the order of the Configurazione menu, for
+   * everybody, dragged by the handle. Impostazioni always stays last.
+   */
+  _settingsMenu() {
+    const settings = (this._data && this._data.settings) || {};
+    const canEdit = this._menuOn("config.impostazioni") || this._userLevel() === "admin";
+    const tabs = this._orderCfgTabs(CFG_TABS.filter((tab) => tab.id !== "categorie" && tab.id !== "impostazioni"));
+    const save = async (keys) => {
+      this._data.settings = { ...settings, cfg_tab_order: keys };
+      this._render();
+      try { await this._service("update_settings", { cfg_tab_order: keys }); this._message = { kind: "ok", text: "Ordine del menu salvato." }; }
+      catch (error) { this._message = { kind: "error", text: this._friendlyError(error, "Ordine non salvato.") }; }
+      this._render();
+    };
+    const move = (index, step) => {
+      const keys = tabs.map((tab) => tab.id);
+      const to = index + step;
+      if (to < 0 || to >= keys.length) return;
+      [keys[index], keys[to]] = [keys[to], keys[index]];
+      save(keys);
+    };
+    const box = el("div", { class: "cfg-box nt-panel stack tight" },
+      el("div", { class: "nt-panel-head" },
+        el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:menu" })),
+        el("div", {},
+          el("div", { class: "nt-ed-title" }, "Ordine del menu di Configurazione"),
+          el("div", { class: "dim small" }, "Trascina la maniglia ⋮⋮ (o usa le frecce) per decidere l'ordine delle schede. Vale per tutti gli utenti; ognuno vede solo le schede che gli sono permesse."))));
+    const list = el("div", { class: "stack tight menu-order" });
+    if (canEdit) this._sortable(list, save);
+    tabs.forEach((tab, index) => {
+      list.appendChild(el("div", { class: "menu-order-row", "data-key": tab.id },
+        canEdit ? this._sortHandle() : null,
+        el("span", { class: "pkc-pos" }, String(index + 1)),
+        el("ha-icon", { icon: tab.icon }),
+        el("span", { class: "grow" }, tab.label, tab.id === "trattamenti" ? el("span", { class: "dim small" }, " · con le Categorie") : null),
+        canEdit ? el("span", { class: "row tight" },
+          el("button", { class: "icon-btn", title: "Su", disabled: index === 0, on: { click: () => move(index, -1) } }, el("ha-icon", { icon: "mdi:chevron-up" })),
+          el("button", { class: "icon-btn", title: "Giù", disabled: index === tabs.length - 1, on: { click: () => move(index, 1) } }, el("ha-icon", { icon: "mdi:chevron-down" }))) : null));
+    });
+    list.appendChild(el("div", { class: "menu-order-row fixed" },
+      el("span", { class: "pkc-pos" }, "—"), el("ha-icon", { icon: "mdi:cog" }),
+      el("span", { class: "grow" }, "Impostazioni", el("span", { class: "dim small" }, " · sempre in fondo"))));
+    box.appendChild(list);
+    if (canEdit) {
+      box.appendChild(el("div", { class: "row" },
+        el("button", { class: "btn small ghost", disabled: this._busy || !(settings.cfg_tab_order || []).length,
+          on: { click: () => save([]) } }, el("ha-icon", { icon: "mdi:restore" }), "Ripristina l'ordine iniziale")));
+    }
+    return box;
+  }
+
+  /** Configurazione › Trattamenti with its Categorie (3.24.0). */
+  _renderTrtShell() {
+    const subs = [["trattamenti", "mdi:spa-outline", "Trattamenti"], ["categorie", "mdi:tag-outline", "Categorie"]]
+      .filter(([id]) => this._menuOn(`config.${id}`) || this._userLevel() === "admin");
+    if (!subs.length) return null;
+    if (!subs.some(([id]) => id === this._trtSub)) this._trtSub = subs[0][0];
+    const wrap = el("div", { class: "stack" });
+    if (subs.length > 1) {
+      wrap.appendChild(el("div", { class: "nt-tabs", role: "tablist" }, subs.map(([id, icon, label]) => el("button", {
+        class: `nt-tab${this._trtSub === id ? " on" : ""}`, role: "tab", "aria-selected": this._trtSub === id ? "true" : "false",
+        on: { click: () => { this._trtSub = id; this._editing = null; this._trtEditMode = false; this._render(); } },
+      }, el("ha-icon", { icon }), el("span", {}, label)))));
+    }
+    add(wrap, this._trtSub === "categorie" ? this._renderCategories() : this._renderTreatments());
+    return wrap;
+  }
+
   _renderConfig() {
     const wrap = el("div", { class: `stack config cfg-shell${this._subStyle("config")}` });
 
@@ -18267,11 +18365,13 @@ class SpaBookingCard extends HTMLElement {
     // the level the Accessi tab itself hands out. A Home Assistant admin who is
     // not listed is an administrator here too (see _userLevel).
     // 3.21.0: the tabs the administrator turned on for this user.
-    const cfgTabs = this._visibleCfgTabs();
+    const cfgTabs = this._navCfgTabs();
     if (!cfgTabs.length) {
       return el("div", { class: "empty" },
         "La configurazione è riservata agli amministratori.");
     }
+    // 3.24.0: an old link to Categorie opens it inside Trattamenti.
+    if (this._cfgTab === "categorie") { this._cfgTab = "trattamenti"; this._trtSub = "categorie"; }
     if (!cfgTabs.some((tab) => tab.id === this._cfgTab)) this._cfgTab = cfgTabs[0].id;
 
     const tabButton = (tab) =>
@@ -18307,8 +18407,7 @@ class SpaBookingCard extends HTMLElement {
 
     // The page sits in its own column, beside the menu on a wide screen.
     const page = el("div", { class: "cfg-page" });
-    if (this._cfgTab === "categorie") add(page, this._renderCategories());
-    if (this._cfgTab === "trattamenti") add(page, this._renderTreatments());
+    if (this._cfgTab === "trattamenti") add(page, this._renderTrtShell());
     if (this._cfgTab === "pacchetti") add(page, this._renderPackages());
     if (this._cfgTab === "accessori") add(page, this._renderAccessori());
     if (this._cfgTab === "operatori") add(page, this._renderOperators());
@@ -19371,7 +19470,8 @@ class SpaBookingCard extends HTMLElement {
         el("label", { class: "check" },
           el("input", { type: "checkbox", checked: draft.report_per_operator !== false,
             on: { change: (event) => { draft.report_per_operator = event.target.checked; changed(); } } }),
-          el("span", {}, "Invia a ogni massaggiatrice anche il suo riepilogo personale")),
+          el("span", {}, "Invia a ogni massaggiatrice anche il suo riepilogo personale",
+            el("span", { class: "dim small" }, " (si può escludere una singola operatrice dalla sua scheda)"))),
         add(el("div", { class: "stack tight" }), this._testRows("telegram", draft.report_telegram_chats)),
         add(el("div", { class: "stack tight" }), this._testRows("whatsapp", draft.report_whatsapp_chat)),
         el("div", { class: "row tight" },
@@ -19819,19 +19919,86 @@ class SpaBookingCard extends HTMLElement {
    * Nuova richiesta. The pairing itself stays in Shop online.
    */
   _renderPackages() {
-    const wrap = el("div", { class: "stack" });
+    const wrap = el("div", { class: "stack nt" });
     const settings = (this._data && this._data.settings) || {};
     wrap.appendChild(this._sectionHead("mdi:package-variant-closed", "Pacchetti",
-      "I prodotti dello shop abbinati ai trattamenti. Quelli per 2 o più persone si scelgono in Nuovo appuntamento, Nuova richiesta, Modifica gruppo e nel modulo del sito: qui decidi dove si vedono e, trascinando la maniglia ⋮⋮, in che ordine."));
-    const all = this._shopPackages(1);
-    const productsCount = (settings.wp_products || []).length;
+      "Crea i pacchetti (trattamenti, persone, prezzo, accessori), dividili per categoria e tag. Insieme a quelli venduti sullo shop si scelgono in Nuovo appuntamento, Nuova richiesta, nei voucher e nel modulo del sito."));
+    // 3.24.0: packages, their categories and their tags, one tab each.
+    const tab = this._pkgTab || "pacchetti";
+    const count = (list) => (Array.isArray(list) ? list.length : 0);
+    wrap.appendChild(el("div", { class: "nt-tabs", role: "tablist" },
+      [["pacchetti", "mdi:package-variant-closed", "Pacchetti", count(this._pkgAll())],
+        ["categorie", "mdi:shape-outline", "Categorie", count(settings.package_categories)],
+        ["tag", "mdi:tag-multiple-outline", "Tag", count(settings.package_tags)]]
+        .map(([id, icon, label, n]) => el("button", {
+          class: `nt-tab${tab === id ? " on" : ""}`, role: "tab", "aria-selected": tab === id ? "true" : "false",
+          on: { click: () => { this._pkgTab = id; this._pkgDlg = null; this._render(); } },
+        }, el("ha-icon", { icon }), el("span", {}, label), el("span", { class: "pkg-count" }, String(n))))));
+    if (tab === "categorie") wrap.appendChild(this._pkgLabels("package_categories", "categoria", "mdi:shape-outline"));
+    else if (tab === "tag") wrap.appendChild(this._pkgLabels("package_tags", "tag", "mdi:tag-outline"));
+    else wrap.appendChild(this._pkgList());
+    if (this._pkgDlg) wrap.appendChild(this._pkgDialog());
+    return wrap;
+  }
+
+  /** Every package: the bookable ones in order, then the local ones switched off or incomplete. */
+  _pkgAll() {
+    const settings = (this._data && this._data.settings) || {};
+    const live = this._shopPackages(1);
+    const keys = new Set(live.map((p) => p.key));
+    const rest = (settings.packages || []).filter((p) => p && p.id && !keys.has(p.id))
+      .map((p) => ({ ...p, key: p.id, source: "local", off: true, extras: p.extras || [], tag_ids: p.tag_ids || [], treatment_ids: p.treatment_ids || [] }));
+    return [...live, ...rest];
+  }
+
+  _pkgLabel(kind, id) {
+    const settings = (this._data && this._data.settings) || {};
+    return (settings[kind] || []).find((item) => item.id === id) || null;
+  }
+
+  _pkgChip(item, icon) {
+    const color = item.color || "";
+    return el("span", { class: `pkg-chip${color ? " tinted" : ""}`, style: color ? `--pkg-c:${color}` : "" },
+      el("ha-icon", { icon }), item.name);
+  }
+
+  _pkgList() {
+    const settings = (this._data && this._data.settings) || {};
+    const box = el("div", { class: "stack tight" });
+    const canEdit = this._can("config");
+    const all = this._pkgAll();
+    const filter = this._pkgFilter || { cat: "", tag: "", q: "" };
+    const categories = settings.package_categories || [];
+    const tags = settings.package_tags || [];
+    const tools = el("div", { class: "pkg-tools" },
+      el("input", { class: "input pkg-search", type: "search", value: filter.q, placeholder: "Cerca un pacchetto…",
+        on: { input: (event) => { this._pkgFilter = { ...filter, q: event.target.value }; clearTimeout(this._pkgSearchT); this._pkgSearchT = setTimeout(() => this._render(), 250); } } }),
+      categories.length ? el("select", { class: "input pkg-filter", on: { change: (event) => { this._pkgFilter = { ...filter, cat: event.target.value }; this._render(); } } },
+        el("option", { value: "" }, "Tutte le categorie"),
+        el("option", { value: "-", selected: filter.cat === "-" }, "Senza categoria"),
+        categories.map((c) => el("option", { value: c.id, selected: filter.cat === c.id }, c.name))) : null,
+      canEdit ? el("button", { class: "btn primary small", on: { click: () => this._pkgOpen(null) } },
+        el("ha-icon", { icon: "mdi:plus" }), "Nuovo pacchetto") : null);
+    box.appendChild(tools);
+    if (tags.length) {
+      box.appendChild(el("div", { class: "pkg-tagbar" }, tags.map((t) => el("button", {
+        class: `pkg-chip btn-chip${filter.tag === t.id ? " on" : ""}${t.color ? " tinted" : ""}`, style: t.color ? `--pkg-c:${t.color}` : "",
+        on: { click: () => { this._pkgFilter = { ...filter, tag: filter.tag === t.id ? "" : t.id }; this._render(); } },
+      }, el("ha-icon", { icon: "mdi:tag-outline" }), t.name))));
+    }
     if (!all.length) {
-      wrap.appendChild(el("div", { class: "empty" }, productsCount
-        ? "Nessun prodotto è ancora abbinato ai trattamenti: fai gli abbinamenti in Shop online."
-        : "Nessun prodotto dello shop: collega il sito in Shop online e premi «Prova collegamento»."));
-      wrap.appendChild(el("button", { class: "btn small", on: { click: () => { this._cfgTab = "shop"; this._render(); } } },
-        el("ha-icon", { icon: "mdi:storefront-outline" }), "Vai a Shop online"));
-      return wrap;
+      box.appendChild(el("div", { class: "empty" },
+        "Nessun pacchetto. Crealo con «Nuovo pacchetto», oppure abbina i prodotti dello shop in Shop online."));
+      return box;
+    }
+    const q = String(filter.q || "").trim().toLowerCase();
+    const shown = all.filter((p) => (!filter.cat || (filter.cat === "-" ? !p.category_id : p.category_id === filter.cat))
+      && (!filter.tag || (p.tag_ids || []).includes(filter.tag))
+      && (!q || String(p.name || "").toLowerCase().includes(q)));
+    const filtered = shown.length !== all.length;
+    if (!shown.length) {
+      box.appendChild(el("div", { class: "empty" }, "Nessun pacchetto con questi filtri."));
+      return box;
     }
     const toggle = async (key, list, hide) => {
       const current = new Set(settings[list] || []);
@@ -19839,13 +20006,12 @@ class SpaBookingCard extends HTMLElement {
       try { await this._call("update_settings", { [list]: [...current] }); } catch (error) { /* shown */ }
     };
     const switchEl = (pkg, list, on, label) => el("label", { class: "pkc-switch", title: label },
-      el("input", { type: "checkbox", checked: on, disabled: this._busy || !this._can("config"),
+      el("input", { type: "checkbox", checked: on, disabled: this._busy || !canEdit,
         on: { change: (event) => toggle(pkg.key, list, !event.target.checked) } }),
       el("span", {}, label));
-    // Dragged by the handle (2.9.0): the order of the website and of the menu
-    // of Nuovo appuntamento / Nuova richiesta.
     const list = el("div", { class: "stack tight" });
-    const canOrder = this._can("config");
+    // Dragged by the handle (2.9.0); not while a filter hides some of them.
+    const canOrder = canEdit && !filtered;
     if (canOrder) this._sortable(list, async (keys) => {
       this._data.settings = { ...settings, package_order: keys };
       this._render();
@@ -19854,28 +20020,259 @@ class SpaBookingCard extends HTMLElement {
         this._render();
       }
     });
-    all.forEach((pkg, index) => {
+    shown.forEach((pkg, index) => {
       const multi = pkg.people >= 2;
-      const extras = pkg.extras.map((id) => (this._accessory(id) || {}).label || id);
-      list.appendChild(el("div", { class: `pkc-row${pkg.hidden_web && pkg.hidden_desk ? " off" : ""}`, "data-key": pkg.key },
+      const local = pkg.source === "local";
+      const extras = (pkg.extras || []).map((id) => (this._accessory(id) || {}).label || id);
+      const cat = pkg.category_id ? this._pkgLabel("package_categories", pkg.category_id) : null;
+      const tagItems = (pkg.tag_ids || []).map((id) => this._pkgLabel("package_tags", id)).filter(Boolean);
+      const names = (pkg.treatment_ids || []).map((id) => (this._lookup.treatment.get(id) || {}).name || "trattamento eliminato");
+      list.appendChild(el("div", {
+        class: `pkc-row pkg-row${pkg.off || (pkg.hidden_web && pkg.hidden_desk) ? " off" : ""}`, "data-key": pkg.key,
+        style: cat && cat.color ? `--pkg-c:${cat.color}` : "",
+      },
         el("div", { class: "pkc-move" },
-          canOrder ? this._sortHandle() : null,
-          el("span", { class: "pkc-pos" }, String(index + 1))),
-        pkg.image ? el("img", { class: "pkc-img", src: pkg.image, alt: "" }) : el("span", { class: "pkc-img ph" }, el("ha-icon", { icon: "mdi:package-variant-closed" })),
+          canOrder && !pkg.off ? this._sortHandle() : null,
+          el("span", { class: "pkc-pos" }, pkg.off ? "–" : String(index + 1))),
+        pkg.image ? el("img", { class: "pkc-img", src: pkg.image, alt: "" }) : el("span", { class: "pkc-img ph" }, el("ha-icon", { icon: local ? "mdi:package-variant-plus" : "mdi:package-variant-closed" })),
         el("div", { class: "pkc-main" },
-          el("div", {}, el("b", {}, pkg.name), el("span", { class: "dim small" }, ` · ${pkg.people === 1 ? "1 persona" : `${pkg.people} persone`}${pkg.price != null ? ` · ${euro(pkg.price)}` : ""}`)),
-          el("div", { class: "dim small" }, `Ogni persona: ${pkg.treatment_ids.map((id) => (this._lookup.treatment.get(id) || {}).name || id).join(" + ")}${extras.length ? ` · con ${extras.join(", ")}` : ""}`),
+          el("div", { class: "pkg-title" }, el("b", {}, pkg.name),
+            el("span", { class: `pkg-src ${local ? "local" : "shop"}` }, local ? "Creato qui" : "Shop"),
+            pkg.off ? el("span", { class: "pkg-src off" }, pkg.active === false ? "Spento" : "Da completare") : null),
+          el("div", { class: "dim small" }, `${pkg.people === 1 ? "1 persona" : `${pkg.people} persone`}${pkg.price != null ? ` · ${euro(pkg.price)}` : ""}`),
+          el("div", { class: "dim small" }, `Ogni persona: ${names.join(" + ") || "—"}${extras.length ? ` · con ${extras.join(", ")}` : ""}`),
+          cat || tagItems.length ? el("div", { class: "pkg-chips" },
+            cat ? this._pkgChip(cat, "mdi:shape-outline") : null,
+            tagItems.map((t) => this._pkgChip(t, "mdi:tag-outline"))) : null,
           pkg.note ? el("div", { class: "dim small" }, pkg.note) : null,
-          multi ? null : el("div", { class: "hint small" }, "Per 1 persona: si usa per i voucher venduti online, non nel menu dei pacchetti.")),
-        multi ? el("div", { class: "pkc-switches" },
-          switchEl(pkg, "package_hidden_web", !pkg.hidden_web, "Modulo web"),
-          switchEl(pkg, "package_hidden_desk", !pkg.hidden_desk, "Nuovo appuntamento e richiesta")) : null));
+          multi || pkg.off ? null : el("div", { class: "hint small" }, "Per 1 persona: si usa per i voucher, non nel menu dei pacchetti.")),
+        el("div", { class: "pkg-side" },
+          multi && !pkg.off ? el("div", { class: "pkc-switches" },
+            switchEl(pkg, "package_hidden_web", !pkg.hidden_web, "Modulo web"),
+            switchEl(pkg, "package_hidden_desk", !pkg.hidden_desk, "Reception")) : null,
+          canEdit ? el("button", { class: "icon-btn", title: local ? "Modifica pacchetto" : "Categoria e tag",
+            on: { click: () => this._pkgOpen(pkg) } }, el("ha-icon", { icon: "mdi:pencil-outline" })) : null)));
     });
-    wrap.appendChild(list);
-    wrap.appendChild(el("div", { class: "hint" }, "Trattamenti, accessori e persone di ogni pacchetto si cambiano in ",
+    box.appendChild(list);
+    box.appendChild(el("div", { class: "hint" }, "Dei pacchetti dello shop qui scegli categoria e tag; trattamenti, accessori e persone si cambiano in ",
       el("a", { href: "#", on: { click: (event) => { event.preventDefault(); this._cfgTab = "shop"; this._render(); } } }, "Shop online › Abbinamenti"),
-      "; il prezzo è quello del sito."));
-    return wrap;
+      ", il prezzo è quello del sito."));
+    return box;
+  }
+
+  _pkgOpen(pkg) {
+    if (!pkg) {
+      this._pkgDlg = { id: null, local: true, draft: { name: "", people: 2, treatment_ids: [], extras: [], price: null,
+        category_id: "", tag_ids: [], note: "", active: true } };
+    } else {
+      const settings = (this._data && this._data.settings) || {};
+      const local = pkg.source === "local";
+      const stored = local ? (settings.packages || []).find((p) => p.id === pkg.key) || pkg : pkg;
+      this._pkgDlg = { id: pkg.key, local, name: pkg.name, draft: JSON.parse(JSON.stringify({
+        name: stored.name || "", people: stored.people || 1, treatment_ids: stored.treatment_ids || [], extras: stored.extras || [],
+        price: stored.price ?? null, category_id: stored.category_id || "", tag_ids: stored.tag_ids || [],
+        note: stored.note || "", active: stored.active !== false })) };
+    }
+    this._render();
+  }
+
+  _pkgDialog() {
+    const settings = (this._data && this._data.settings) || {};
+    const dlg = this._pkgDlg;
+    const draft = dlg.draft;
+    const close = () => { this._pkgDlg = null; this._render(); };
+    const overlay = el("div", { class: "detail-backdrop", on: { click: (event) => { if (event.target === overlay) close(); } } });
+    const title = dlg.id ? (dlg.local ? "Modifica pacchetto" : "Categoria e tag") : "Nuovo pacchetto";
+    const sheet = el("div", { class: "detail-sheet spa-edit-sheet pkg-sheet", role: "dialog", "aria-modal": "true", "aria-label": title });
+    sheet.appendChild(el("div", { class: "detail-head" },
+      el("span", { class: "acc2-icon big" }, el("ha-icon", { icon: "mdi:package-variant-closed" })),
+      el("div", { class: "grow" }, el("div", { class: "detail-title" }, title),
+        el("div", { class: "detail-sub" }, dlg.local ? (draft.name || "Trattamenti, persone e prezzo") : dlg.name)),
+      el("button", { class: "icon-btn", title: "Chiudi", on: { click: close } }, el("ha-icon", { icon: "mdi:close" }))));
+    const saveBtn = el("button", { class: "btn primary", on: { click: () => this._pkgSave() } }, dlg.id ? "Salva" : "Crea pacchetto");
+    const valid = () => !dlg.local || (String(draft.name || "").trim() && draft.treatment_ids.length);
+    const refresh = () => { saveBtn.disabled = this._busy || !valid(); };
+    const section = (label, ...children) => el("div", { class: "detail-section" }, el("h4", {}, label), ...children);
+    if (dlg.local) {
+      sheet.appendChild(section("Nome", el("input", { class: "input", type: "text", value: draft.name, placeholder: "Es. Coccole di coppia",
+        on: { input: (event) => { draft.name = event.target.value; refresh(); } } })));
+      const listino = () => {
+        const one = draft.treatment_ids.reduce((sum, id) => sum + (Number((this._lookup.treatment.get(id) || {}).price) || 0), 0)
+          + draft.extras.reduce((sum, id) => sum + (Number((this._accessory(id) || {}).price) || 0), 0);
+        return Math.round(one * (Number(draft.people) || 1) * 100) / 100;
+      };
+      const listinoEl = el("span", { class: "dim small" });
+      const updateListino = () => { const v = listino(); listinoEl.textContent = v > 0 ? `A listino: ${euro(v)}` : ""; };
+      updateListino();
+      sheet.appendChild(el("div", { class: "pkg-grid2" },
+        section("Persone", el("input", { class: "input", type: "number", min: "1", max: "10", step: "1", value: String(draft.people || 1),
+          on: { input: (event) => { draft.people = Math.max(1, Math.min(10, Number(event.target.value) || 1)); updateListino(); } } })),
+        section("Valore del pacchetto (€)", el("input", { class: "input", type: "number", min: "0", step: "0.01",
+          value: draft.price == null ? "" : String(draft.price), placeholder: "Prezzo per tutte le persone",
+          on: { input: (event) => { draft.price = event.target.value === "" ? null : Math.max(0, Number(event.target.value) || 0); } } }), listinoEl)));
+      const treatments = [...(this._data.treatments || [])].filter((t) => t.active !== false)
+        .sort((a, b) => this._trtRank(a) - this._trtRank(b) || a.name.localeCompare(b.name));
+      const checks = (items, selected, label, sub) => el("div", { class: "pkg-checks" }, items.map((item) => el("label", { class: `pkg-check${selected.includes(item.id) ? " on" : ""}` },
+        el("input", { type: "checkbox", checked: selected.includes(item.id), on: { change: (event) => {
+          const i = selected.indexOf(item.id);
+          if (event.target.checked && i < 0) selected.push(item.id);
+          if (!event.target.checked && i >= 0) selected.splice(i, 1);
+          event.target.closest(".pkg-check").classList.toggle("on", event.target.checked);
+          refresh(); updateListino();
+        } } }),
+        el("span", {}, label(item)), sub(item) ? el("span", { class: "dim small" }, sub(item)) : null)));
+      sheet.appendChild(section("Trattamenti (per ogni persona)",
+        treatments.length ? checks(treatments, draft.treatment_ids, (t) => t.name, (t) => [t.duration_min ? `${t.duration_min} min` : "", t.price != null ? euro(t.price) : ""].filter(Boolean).join(" · "))
+          : el("div", { class: "hint" }, "Nessun trattamento attivo.")));
+      const accessories = this._accessories();
+      if (accessories.length) {
+        sheet.appendChild(section("Accessori inclusi",
+          checks(accessories, draft.extras, (a) => a.label, (a) => (a.price != null ? euro(a.price) : "")),
+          el("div", { class: "hint" }, "Compresi nel prezzo: gli altri accessori aggiunti alla prenotazione si pagano a parte.")));
+      }
+    }
+    const categories = settings.package_categories || [];
+    const tags = settings.package_tags || [];
+    sheet.appendChild(section("Categoria", categories.length
+      ? el("select", { class: "input", on: { change: (event) => { draft.category_id = event.target.value; } } },
+        el("option", { value: "" }, "— Nessuna categoria —"),
+        categories.map((c) => el("option", { value: c.id, selected: draft.category_id === c.id }, c.name)))
+      : el("div", { class: "hint" }, "Nessuna categoria: creale nella scheda «Categorie» qui sopra.")));
+    sheet.appendChild(section("Tag", tags.length
+      ? el("div", { class: "pkg-tagbar" }, tags.map((t) => el("button", {
+        type: "button", class: `pkg-chip btn-chip${draft.tag_ids.includes(t.id) ? " on" : ""}${t.color ? " tinted" : ""}`, style: t.color ? `--pkg-c:${t.color}` : "",
+        on: { click: (event) => {
+          const i = draft.tag_ids.indexOf(t.id);
+          if (i < 0) draft.tag_ids.push(t.id); else draft.tag_ids.splice(i, 1);
+          event.currentTarget.classList.toggle("on", i < 0);
+        } },
+      }, el("ha-icon", { icon: "mdi:tag-outline" }), t.name)))
+      : el("div", { class: "hint" }, "Nessun tag: creali nella scheda «Tag» qui sopra.")));
+    if (dlg.local) {
+      sheet.appendChild(section("Nota (facoltativa)", el("textarea", { class: "input", rows: "2", value: draft.note, placeholder: "Es. valido dal lunedì al venerdì",
+        on: { input: (event) => { draft.note = event.target.value; } } })));
+      sheet.appendChild(el("label", { class: "pg-switch-row lp-switch" },
+        el("input", { type: "checkbox", checked: draft.active !== false, on: { change: (event) => { draft.active = event.target.checked; } } }),
+        el("span", {}, el("b", {}, "Attivo"), el("span", { class: "dim small" }, "Spento: resta qui ma non si può più scegliere."))));
+    }
+    refresh();
+    sheet.appendChild(el("div", { class: "detail-actions" },
+      dlg.id && dlg.local ? el("button", { class: "btn danger ghost", disabled: this._busy, on: { click: () => this._pkgDelete(dlg.id) } },
+        el("ha-icon", { icon: "mdi:delete-outline" }), "Elimina") : null,
+      el("div", { class: "spacer" }),
+      el("button", { class: "btn", on: { click: close } }, "Annulla"),
+      saveBtn));
+    overlay.appendChild(sheet);
+    return overlay;
+  }
+
+  async _pkgSave() {
+    const settings = (this._data && this._data.settings) || {};
+    const dlg = this._pkgDlg;
+    if (!dlg) return;
+    const draft = dlg.draft;
+    let change;
+    if (dlg.local) {
+      const id = dlg.id || `pkg_${Math.random().toString(16).slice(2, 10)}${Date.now().toString(16).slice(-4)}`;
+      const item = { id, ...draft, name: String(draft.name || "").trim(), note: String(draft.note || "").trim() };
+      const list = [...(settings.packages || [])];
+      const at = list.findIndex((p) => p.id === id);
+      if (at >= 0) list[at] = item; else list.push(item);
+      change = { packages: list };
+      if (!dlg.id) change.package_order = [...(settings.package_order || this._shopPackages(1).map((p) => p.key)).filter((k) => k !== id), id];
+    } else {
+      change = { package_meta: { ...(settings.package_meta || {}), [dlg.id]: { category_id: draft.category_id, tag_ids: draft.tag_ids } } };
+    }
+    try {
+      await this._call("update_settings", change);
+      this._pkgDlg = null;
+      this._message = { kind: "ok", text: dlg.id ? "Pacchetto aggiornato." : "Pacchetto creato." };
+      this._render();
+    } catch (error) { /* shown */ }
+  }
+
+  async _pkgDelete(id) {
+    const settings = (this._data && this._data.settings) || {};
+    const future = (this._data.appointments || []).filter((a) => a.package_key === id && a.status !== "cancelled" && String(a.start || "") >= todayStr()).length;
+    const note = future ? ` ${future} prenotazion${future === 1 ? "e futura lo usa" : "i future lo usano"}: restano come sono.` : "";
+    if (!window.confirm(`Eliminare il pacchetto?${note}`)) return;
+    try {
+      await this._call("update_settings", { packages: (settings.packages || []).filter((p) => p.id !== id),
+        package_order: (settings.package_order || []).filter((k) => k !== id) });
+      this._pkgDlg = null;
+      this._message = { kind: "ok", text: "Pacchetto eliminato." };
+      this._render();
+    } catch (error) { /* shown */ }
+  }
+
+  /** Categorie or Tag of the packages (3.24.0): add, rename, colour, delete. */
+  _pkgLabels(kind, noun, icon) {
+    const settings = (this._data && this._data.settings) || {};
+    const items = settings[kind] || [];
+    const canEdit = this._can("config");
+    const field = kind === "package_categories" ? "category_id" : "tag_ids";
+    const usedBy = (id) => this._pkgAll().filter((p) => (field === "category_id" ? p.category_id === id : (p.tag_ids || []).includes(id))).length;
+    const save = async (next, extra = {}) => {
+      try { await this._call("update_settings", { [kind]: next, ...extra }); } catch (error) { /* shown */ }
+    };
+    const box = el("div", { class: "stack tight" });
+    const plural = kind === "package_categories" ? "Categorie" : "Tag";
+    box.appendChild(el("div", { class: "hint" }, kind === "package_categories"
+      ? "Ogni pacchetto ha una categoria (es. Coppia, Day Spa, Regalo): serve a dividerli e a filtrarli."
+      : "Un pacchetto può avere più tag (es. Natale, San Valentino, Promo): servono a ritrovarli e a filtrarli."));
+    if (canEdit) {
+      const draft = { name: "", color: "" };
+      const nameInput = el("input", { class: "input", type: "text", placeholder: kind === "package_categories" ? "Nuova categoria, es. Coppia" : "Nuovo tag, es. Natale",
+        on: { input: (event) => { draft.name = event.target.value; addBtn.disabled = !draft.name.trim(); },
+          keydown: (event) => { if (event.key === "Enter" && draft.name.trim()) addBtn.click(); } } });
+      const colorInput = el("input", { class: "pkg-color", type: "color", value: "#0a84a8", title: "Colore",
+        on: { input: (event) => { draft.color = event.target.value; } } });
+      const addBtn = el("button", { class: "btn primary small", disabled: true, on: { click: () => {
+        const name = draft.name.trim();
+        if (!name) return;
+        if (items.some((i) => i.name.toLowerCase() === name.toLowerCase())) {
+          this._message = { kind: "error", text: `Esiste già ${noun === "tag" ? "un tag" : "una categoria"} «${name}».` };
+          this._render();
+          return;
+        }
+        const prefix = kind === "package_categories" ? "pcat" : "ptag";
+        save([...items, { id: `${prefix}_${Math.random().toString(16).slice(2, 12)}`, name, color: draft.color || "" }]);
+      } } }, el("ha-icon", { icon: "mdi:plus" }), "Aggiungi");
+      box.appendChild(el("div", { class: "pkg-add cfg-box" }, colorInput, nameInput, addBtn));
+    }
+    if (!items.length) {
+      box.appendChild(el("div", { class: "empty" }, `Nessun${noun === "tag" ? " tag" : "a categoria"} ancora.`));
+      return box;
+    }
+    const list = el("div", { class: "stack tight" });
+    if (canEdit) this._sortable(list, (keys) => save(keys.map((k) => items.find((i) => i.id === k)).filter(Boolean)));
+    items.forEach((item) => {
+      const used = usedBy(item.id);
+      list.appendChild(el("div", { class: "pkg-label-row", "data-key": item.id, style: item.color ? `--pkg-c:${item.color}` : "" },
+        canEdit ? this._sortHandle() : null,
+        el("span", { class: "pkg-dot" }, el("ha-icon", { icon })),
+        canEdit ? el("input", { class: "input pkg-name", type: "text", value: item.name,
+          on: { change: (event) => {
+            const name = event.target.value.trim();
+            if (!name || name === item.name) { event.target.value = item.name; return; }
+            save(items.map((i) => (i.id === item.id ? { ...i, name } : i)));
+          } } }) : el("b", { class: "grow" }, item.name),
+        canEdit ? el("input", { class: "pkg-color", type: "color", value: item.color || "#0a84a8", title: "Colore",
+          on: { change: (event) => save(items.map((i) => (i.id === item.id ? { ...i, color: event.target.value } : i))) } }) : null,
+        el("span", { class: "pkg-used dim small" }, used ? `${used} pacchett${used === 1 ? "o" : "i"}` : "non usat" + (noun === "tag" ? "o" : "a")),
+        canEdit ? el("button", { class: "icon-btn", title: "Elimina", disabled: this._busy, on: { click: () => {
+          if (!window.confirm(`Eliminare «${item.name}»?${used ? ` Verrà tolt${noun === "tag" ? "o" : "a"} da ${used} pacchett${used === 1 ? "o" : "i"}.` : ""}`)) return;
+          // The packages lose it in the same save.
+          const strip = (p) => (field === "category_id"
+            ? (p.category_id === item.id ? { ...p, category_id: "" } : p)
+            : { ...p, tag_ids: (p.tag_ids || []).filter((t) => t !== item.id) });
+          const meta = Object.fromEntries(Object.entries(settings.package_meta || {}).map(([k, v]) => [k, strip(v)]));
+          save(items.filter((i) => i.id !== item.id), { packages: (settings.packages || []).map(strip), package_meta: meta });
+        } } }, el("ha-icon", { icon: "mdi:delete-outline" })) : null));
+    });
+    box.appendChild(list);
+    box.appendChild(el("div", { class: "hint small" }, `${plural}: trascina la maniglia ⋮⋮ per cambiarne l'ordine.`));
+    return box;
   }
 
   /** A gift card the shop takes as a coupon (3.18.0), as the server picks them. */
@@ -19927,6 +20324,25 @@ class SpaBookingCard extends HTMLElement {
     const base = (settings.web_public_url || ((typeof window !== "undefined" && window.location) ? window.location.origin : "") || "").replace(/\/$/, "");
     const notifyUrl = `${base}/api/spa_booking/wp/notify`;
     const secret = settings.wp_secret || "";
+    // 3.24.0: the key is copied, never shown, even when the clipboard API is
+    // missing (a page not on https): then the old textarea way.
+    const copySecret = async (text) => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (error) {
+        try {
+          const area = document.createElement("textarea");
+          area.value = text;
+          area.setAttribute("readonly", "");
+          area.style.cssText = "position:fixed;opacity:0;left:-9999px";
+          document.body.appendChild(area);
+          area.select();
+          ok = document.execCommand("copy");
+          area.remove();
+        } catch (inner) { ok = false; }
+      }
+      this._message = ok ? { kind: "ok", text: "Chiave copiata." } : { kind: "error", text: "Copia non riuscita: apri la card da un indirizzo https e riprova." };
+      this._render();
+    };
     const run = async (service, done) => {
       try {
         const r = await this._call(service, {});
@@ -19947,9 +20363,11 @@ class SpaBookingCard extends HTMLElement {
             on: { input: (event) => { draft.wp_url = event.target.value.trim(); changed(); } } }))),
       isAdmin ? el("div", { class: "shop-keys" },
         el("div", { class: "shop-key" }, el("span", { class: "dim small" }, "Chiave da copiare nel plugin"),
-          el("code", {}, secret || "— premi «Nuova chiave» —"),
+          // 3.24.0: never on screen; «Copia» still copies it whole.
+          el("code", { class: "shop-key-mask", title: secret ? "Chiave nascosta: usa «Copia»" : "" },
+            secret ? `••••••••••••${secret.slice(-4)}` : "— premi «Nuova chiave» —"),
           el("span", { class: "row" },
-            secret ? el("button", { class: "btn small", on: { click: () => copy(secret, "Chiave") } }, el("ha-icon", { icon: "mdi:content-copy" }), "Copia") : null,
+            secret ? el("button", { class: "btn small", on: { click: () => copySecret(secret) } }, el("ha-icon", { icon: "mdi:content-copy" }), "Copia") : null,
             el("button", { class: "btn small ghost", disabled: this._busy, on: { click: () => {
               if (secret && !window.confirm("Creare una nuova chiave? Quella vecchia smette di funzionare: andrà copiata di nuovo nel plugin.")) return;
               run("wp_new_secret", () => "Nuova chiave creata: copiala nel plugin su WordPress.");
@@ -23251,6 +23669,17 @@ class SpaBookingCard extends HTMLElement {
             on: { change: (event) => { draft.notify_on_create = event.target.checked; } } }),
           el("span", {}, "Avvisa su ogni nuovo appuntamento"))
       );
+      // 3.24.0: her own monthly summary, one switch per operator.
+      notificheBox.appendChild(
+        el("label", { class: "check" },
+          el("input", { type: "checkbox", checked: draft.report_monthly !== false,
+            on: { change: (event) => { draft.report_monthly = event.target.checked; } } }),
+          el("span", {}, "Invia il riepilogo mensile automatico"))
+      );
+      if ((this._data.settings || {}).report_per_operator === false) {
+        notificheBox.appendChild(el("div", { class: "hint" },
+          "Il riepilogo personale è spento per tutti in Notifiche › Report mensile: accendilo lì perché questa scelta abbia effetto."));
+      }
 
       // Existing operators only: a new one has no id to send to yet.
       if (this._editing.id) {
@@ -23343,6 +23772,7 @@ class SpaBookingCard extends HTMLElement {
                 notify_telegram: true,
                 notify_service: "",
                 notify_on_create: true,
+                report_monthly: true,
                 priority: 0,
                 active: true,
                 gender: "",
@@ -23475,6 +23905,7 @@ class SpaBookingCard extends HTMLElement {
         notify_telegram: operator.notify_telegram !== false,
         notify_service: operator.notify_service || "",
         notify_on_create: operator.notify_on_create !== false,
+        report_monthly: operator.report_monthly !== false,
         priority: operator.priority ?? 0,
         active: operator.active !== false,
         gender: operator.gender || "",
@@ -26413,6 +26844,7 @@ class SpaBookingCard extends HTMLElement {
       .shop-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
       .shop-key { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sb-line); background: var(--sb-card, #fff); min-width: 0; }
       .shop-key code { font-size: 12.5px; word-break: break-all; background: color-mix(in srgb, var(--secondary-text-color) 8%, transparent); padding: 6px 8px; border-radius: 8px; }
+      .shop-key code.shop-key-mask { letter-spacing: 2px; user-select: none; -webkit-user-select: none; }
       .shop-steps { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; font-size: 13.5px; }
       .shop-prod { border: 1px solid var(--sb-line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--sb-card, #fff); }
       .shop-prod.on { border-color: color-mix(in srgb, var(--primary-color) 45%, var(--sb-line)); }
@@ -26900,6 +27332,52 @@ class SpaBookingCard extends HTMLElement {
       .pkc-switches { display: flex; flex-direction: column; gap: 6px; }
       .pkc-switch { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; white-space: nowrap; }
       .pkc-switch input { width: 18px; height: 18px; accent-color: var(--primary-color); }
+      .menu-order-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--sb-line, var(--divider-color)); background: var(--card-background-color); }
+      .menu-order-row ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }
+      .menu-order-row .grow { flex: 1; min-width: 0; }
+      .menu-order-row.fixed { opacity: .6; border-style: dashed; }
+      /* 3.24.0: Configurazione › Pacchetti, with categories and tags. */
+      .pkg-count { font-size: 11px; font-weight: 700; min-width: 18px; padding: 1px 6px; border-radius: 999px; text-align: center; background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); }
+      .nt-tab.on .pkg-count { background: color-mix(in srgb, var(--primary-color) 22%, transparent); }
+      .pkg-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .pkg-tools .pkg-search { flex: 1 1 200px; min-width: 0; }
+      .pkg-tools .pkg-filter { flex: 0 1 220px; width: auto; }
+      .pkg-tagbar { display: flex; flex-wrap: wrap; gap: 6px; }
+      .pkg-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+      .pkg-chip { --pkg-c: var(--secondary-text-color); display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 600;
+        color: var(--primary-text-color); background: color-mix(in srgb, var(--pkg-c) 12%, transparent); border: 1px solid color-mix(in srgb, var(--pkg-c) 30%, transparent); }
+      .pkg-chip ha-icon { --mdc-icon-size: 14px; color: var(--pkg-c); }
+      .pkg-chip.tinted { color: color-mix(in srgb, var(--pkg-c) 70%, var(--primary-text-color)); }
+      .pkg-chip.btn-chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px 5px 8px; border-radius: 999px; font-size: 13px; font-weight: 600;
+        --pkg-c: var(--primary-color); color: var(--primary-text-color); background: color-mix(in srgb, var(--pkg-c) 8%, transparent); border: 1px solid color-mix(in srgb, var(--pkg-c) 28%, transparent); }
+      .pkg-chip.btn-chip ha-icon { --mdc-icon-size: 15px; color: var(--pkg-c); }
+      .pkg-chip.btn-chip.on { background: var(--pkg-c); color: #fff; border-color: var(--pkg-c); }
+      .pkg-chip.btn-chip.on ha-icon { color: #fff; }
+      .pkg-chip.btn-chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+      .pkg-row { position: relative; overflow: hidden; }
+      .pkg-row[style*="--pkg-c"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pkg-c); }
+      .pkg-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .pkg-src { font-size: 10.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; padding: 1px 7px; border-radius: 6px; }
+      .pkg-src.local { background: color-mix(in srgb, var(--primary-color) 14%, transparent); color: var(--primary-color); }
+      .pkg-src.shop { background: color-mix(in srgb, #8e44ad 14%, transparent); color: #8e44ad; }
+      .pkg-src.off { background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent); color: var(--secondary-text-color); }
+      .pkg-side { display: flex; align-items: center; gap: 10px; }
+      .pkg-sheet { max-width: 620px; }
+      .pkg-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+      .pkg-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; padding: 2px; }
+      .pkg-check { display: grid; grid-template-columns: 20px 1fr; column-gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--sb-line, var(--divider-color)); cursor: pointer; font-size: 14px; }
+      .pkg-check input { width: 18px; height: 18px; accent-color: var(--primary-color); margin: 0; }
+      .pkg-check .dim { grid-column: 2; }
+      .pkg-check.on { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 7%, transparent); }
+      .pkg-add { display: flex; gap: 8px; align-items: center; padding: 10px 12px; }
+      .pkg-add .input { flex: 1; min-width: 0; }
+      .pkg-color { width: 36px; height: 36px; padding: 0; border: 1px solid var(--sb-line, var(--divider-color)); border-radius: 10px; background: none; cursor: pointer; flex: 0 0 auto; }
+      .pkg-label-row { --pkg-c: var(--secondary-text-color); display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--sb-line, var(--divider-color)); background: var(--card-background-color); }
+      .pkg-label-row .pkg-name { flex: 1; min-width: 0; }
+      .pkg-dot { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; background: color-mix(in srgb, var(--pkg-c) 16%, transparent); }
+      .pkg-dot ha-icon { --mdc-icon-size: 18px; color: var(--pkg-c); }
+      .pkg-used { white-space: nowrap; }
+      @media (max-width: 640px) { .pkg-grid2 { grid-template-columns: 1fr; } .pkg-side { grid-column: 1 / -1; justify-content: space-between; } .pkg-used { display: none; } }
       @media (max-width: 640px) { .pkc-row { grid-template-columns: 32px 48px minmax(0, 1fr); } .pkc-switches { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 14px; } }
       .pk-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
       .pk-line ha-icon { --mdc-icon-size: 20px; color: var(--primary-color); }

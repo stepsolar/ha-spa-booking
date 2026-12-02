@@ -50,6 +50,8 @@ jobs:
       - run: node tests/frontend/card_whatsapp_test.js custom_components/spa_booking/frontend/spa-booking-card.js
       # 2.2: international prefix, roles, PIN screen, vouchers.
       - run: node tests/frontend/card_login_test.js custom_components/spa_booking/frontend/spa-booking-card.js
+      # 3.24.0: packages with categories and tags, menu order, masked shop key.
+      - run: node tests/frontend/card_packages_tab_test.js custom_components/spa_booking/frontend/spa-booking-card.js
 
   bridge:
     name: WhatsApp bridge (Go)

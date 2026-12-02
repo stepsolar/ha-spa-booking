@@ -3933,15 +3933,20 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # In the order set in Configurazione › Pacchetti (2.8.12).
         order = list(settings.get("package_order") or [])
         rank = {key: index for index, key in enumerate(order)}
-        products = sorted(settings.get("wp_products") or [], key=lambda p: rank.get(p.get("key"), len(order)))
+        meta = settings.get("package_meta") or {}
+        # 3.24.0: the packages made here, beside the shop's, in one order.
+        products = [*(settings.get("wp_products") or []), *self._local_package_products()]
+        products = sorted(products, key=lambda p: rank.get(p.get("key"), len(order)))
         for product in products:
-            entry = mapping.get(product.get("key")) or {}
+            local = product.get("source") == "local"
+            entry = product if local else (mapping.get(product.get("key")) or {})
             treatments = [t for t in entry.get("treatment_ids") or [] if t in known]
             if not treatments or len(treatments) != len(entry.get("treatment_ids") or []):
                 continue
             people = max(1, int(entry.get("people") or 1))
             if people < min_people:
                 continue
+            labels = product if local else (meta.get(product.get("key")) or {})
             out.append({
                 "key": product["key"],
                 "name": product.get("name") or "",
@@ -3951,10 +3956,29 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "extras": [e for e in entry.get("extras") or [] if e],
                 "note": str(entry.get("note") or ""),
                 "image": product.get("image") or "",
+                "source": "local" if local else "shop",
+                "category_id": str(labels.get("category_id") or ""),
+                "tag_ids": list(labels.get("tag_ids") or []),
                 "hidden_web": product["key"] in hidden_web,
                 "hidden_desk": product["key"] in hidden_desk,
             })
         return out
+
+    def _local_package_products(self) -> list[dict[str, Any]]:
+        """The active packages made in Configurazione › Pacchetti (3.24.0)."""
+        return [
+            {**package, "key": package["id"], "source": "local"}
+            for package in self._data.get(KEY_SETTINGS, {}).get("packages") or []
+            if isinstance(package, dict) and package.get("id") and package.get("active", True)
+        ]
+
+    def _local_package(self, key: Any) -> dict[str, Any] | None:
+        """A package made here, active or not, by its key (3.24.0)."""
+        key = str(key or "")
+        if not key.startswith("pkg_"):
+            return None
+        return next((p for p in self._data.get(KEY_SETTINGS, {}).get("packages") or []
+                     if isinstance(p, dict) and p.get("id") == key), None)
 
     def _share_package_prices(self, items: list[tuple[str, dict[str, Any]]]) -> None:
         """Share each booked package's price among its treatments (2.8.9).
@@ -3987,7 +4011,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """The accessories included in a shop package (2.8.9)."""
         if not key:
             return []
-        entry = (self._data.get(KEY_SETTINGS, {}).get("wp_product_map") or {}).get(str(key)) or {}
+        entry = self._local_package(key) or (self._data.get(KEY_SETTINGS, {}).get("wp_product_map") or {}).get(str(key)) or {}
         return [str(e) for e in entry.get("extras") or [] if e]
 
     def _included_extras(self, appointment: dict[str, Any]) -> set[str]:
@@ -4008,7 +4032,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for field in ("package_key", "package_group", "package_name", "extras_included"):
                 appointment.pop(field, None)
             return
-        product = next((p for p in self._data.get(KEY_SETTINGS, {}).get("wp_products") or [] if p.get("key") == key), {})
+        product = self._local_package(key) or next((p for p in self._data.get(KEY_SETTINGS, {}).get("wp_products") or [] if p.get("key") == key), {})
         appointment["package_key"] = key
         appointment["package_group"] = str(entry.get("package_group") or key)
         appointment["package_name"] = str(product.get("name") or entry.get("package_name") or "Pacchetto")
@@ -7118,7 +7142,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         persons = {entry.get("person") for entry in entries if entry.get("person") is not None}
         # 3.20.6: a package reads as one block: its price, then each person
         # with her treatments and the accessories it includes.
-        products = {p.get("key"): p for p in self._data.get(KEY_SETTINGS, {}).get("wp_products") or []}
+        products = {p.get("key"): p for p in [*(self._data.get(KEY_SETTINGS, {}).get("wp_products") or []),
+                                              *self._local_package_products()]}
         groups: dict[str, list[dict[str, Any]]] = {}
         for entry in sorted(entries, key=lambda e: (e.get("person") or 0, str(e.get("time") or ""))):
             if entry.get("package_key"):
@@ -9724,6 +9749,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         priority: int = 0,
         active: bool = True,
         gender: str = "",
+        report_monthly: bool = True,
     ) -> dict[str, Any]:
         """Create an operator with her role and the massage types she performs."""
         if not name.strip():
@@ -9747,6 +9773,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "notify_telegram": notify_telegram,
                     "notify_service": notify_service,
                     "notify_on_create": notify_on_create,
+                    "report_monthly": report_monthly,
                     "priority": priority,
                     "active": active,
                     "gender": gender,
@@ -9789,6 +9816,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         priority: int | None = None,
         active: bool | None = None,
         gender: str | None = None,
+        report_monthly: bool | None = None,
     ) -> dict[str, Any]:
         """Update an operator."""
         async with self._lock:
@@ -9821,6 +9849,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 operator["notify_service"] = notify_service.strip()
             if notify_on_create is not None:
                 operator["notify_on_create"] = notify_on_create
+            if report_monthly is not None:
+                operator["report_monthly"] = bool(report_monthly)
             if priority is not None:
                 operator["priority"] = max(0, int(priority))
             if active is not None:
@@ -10790,6 +10820,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "{residuo}": _money_text(totals.get("due")),
             "{pagamenti}": self._payment_lines(payload),
             "{appuntamenti}": "\n".join(self._appointment_lines([payload])),
+            "{accessori}": self._accessory_text(payload) or "—",
         }
         if "{appuntamenti}" in template:
             values["{data}"] = _day_words(start[:10]) if start else "—"
@@ -10889,6 +10920,11 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             line = f"• {when} {name}".rstrip()
             if len(persons) > 1:
                 line += f" · Persona {(payload.get('person') or 0) + 1}"
+            # 3.24.0: the accessories the guest asked for, named in the
+            # message, not only counted in the price.
+            accessories = self._accessory_text(payload, with_price=with_price)
+            if accessories:
+                line += f" · con {accessories}"
             if with_price:
                 # The price of this person's treatment (with her accessories),
                 # so a party reads what each one costs before the total.
@@ -10902,6 +10938,14 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             lines.append(line)
         return lines
 
+    def _accessory_text(self, payload: dict[str, Any], *, with_price: bool = False) -> str:
+        """«Accappatoio, Tisana 5,00 €»: the accessories of one booking (3.24.0)."""
+        parts = []
+        for extra in dict.fromkeys(str(e) for e in payload.get("extras") or [] if e):
+            price = self._accessory_price(extra)
+            parts.append(self._accessory_label(extra) + (f" {_money_text(price)}" if with_price and price > 0 else ""))
+        return ", ".join(parts)
+
     def _accessory_label(self, extra_id: str) -> str:
         entry = next((a for a in self.accessories if isinstance(a, dict) and a.get("id") == extra_id), None)
         return str((entry or {}).get("label") or extra_id)
@@ -10914,6 +10958,9 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return 0.0
 
     def _package_product_name(self, key: Any) -> str:
+        local = self._local_package(key)
+        if local:
+            return str(local.get("name") or "")
         product = next((p for p in self._data.get(KEY_SETTINGS, {}).get("wp_products") or [] if p.get("key") == key), {})
         return str(product.get("name") or "")
 
@@ -11059,6 +11106,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "{versato}": _money_text(totals["collected"]),
             "{residuo}": _money_text(totals["due"]),
             "{pagamenti}": "\n".join(payments) or "Nessun versamento registrato.",
+            "{accessori}": ", ".join(t for t in (self._accessory_text(p) for p in ordered) if t) or "—",
         }
         text = self._with_discount(self._summary_template(), self._discount_line(ordered))
         if not totals["total"] and not totals["collected"]:
@@ -11944,6 +11992,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if settings["report_per_operator"]:
             for entry in report["operators"]:
+                operator = self._operator(entry["operator_id"]) or {}
+                # 3.24.0: each operator can be left out of the summaries.
+                if operator.get("report_monthly") is False:
+                    continue
                 summary = "\n".join(
                     [
                         f"RIEPILOGO PERSONALE - {report['month_label']}",
@@ -11951,7 +12003,6 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         *self._report_lines(entry),
                     ]
                 )
-                operator = self._operator(entry["operator_id"]) or {}
                 for channel, chat_id in messaging.report_channels_for_operator(
                     self.hass, operator, settings
                 ):

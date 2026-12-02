@@ -28,6 +28,15 @@ button{{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 20
 <body><div class="c"><div class="i">{icon}</div><h1>{title}</h1><p>{text}</p>{form}</div></body></html>"""
 
 
+def _too_many(request: web.Request) -> web.Response | None:
+    """429 when one address opens too many of these links (3.24.0)."""
+    from .public import RATE_LIMITER
+
+    if RATE_LIMITER.allow("link", str(request.remote or "")):
+        return None
+    return web.Response(status=429, text="Troppe richieste: riprova tra qualche minuto.")
+
+
 def _page(icon: str, title: str, text: str, form: str = "", status: int = 200) -> web.Response:
     return web.Response(status=status, content_type="text/html",
                         text=_PAGE.format(icon=icon, title=html.escape(title), text=html.escape(text), form=form))
@@ -41,6 +50,8 @@ class PartnerUnsubscribeView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         coordinator = request.app[KEY_HASS].data.get(DOMAIN)
         token = str(request.query.get("t") or "")
         partner = coordinator.partner_by_unsub_token(token) if coordinator else None
@@ -54,6 +65,8 @@ class PartnerUnsubscribeView(HomeAssistantView):
         return _page("✉️", "Cancella l'iscrizione", f"{name}: confermi di non voler più ricevere le nostre email e promozioni?", form)
 
     async def post(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         coordinator = request.app[KEY_HASS].data.get(DOMAIN)
         if coordinator is None:
             return web.Response(status=404, text="Not found")
@@ -71,6 +84,8 @@ class PartnerPosterView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         coordinator = request.app[KEY_HASS].data.get(DOMAIN)
         partner = coordinator.partner_by_poster_token(str(request.query.get("k") or "")) if coordinator else None
         if partner is None or partner.get("active") is False:
@@ -87,6 +102,8 @@ class PartnerQrView(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         coordinator = request.app[KEY_HASS].data.get(DOMAIN)
         partner = coordinator.partner_by_poster_token(str(request.query.get("k") or "")) if coordinator else None
         if partner is None:
@@ -114,6 +131,8 @@ class SiteUnsubscribeView(HomeAssistantView):
         return coordinator, contact, token
 
     async def get(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         _coordinator, contact, token = self._contact(request)
         if contact is None:
             return _page("⚠️", "Link non valido", "Questo link di cancellazione non è più valido.", status=404)
@@ -124,6 +143,8 @@ class SiteUnsubscribeView(HomeAssistantView):
         return _page("✉️", "Cancella l'iscrizione", "Confermi di non voler più ricevere le nostre email con offerte e novità?", form)
 
     async def post(self, request: web.Request) -> web.Response:
+        if (blocked := _too_many(request)) is not None:
+            return blocked
         coordinator, _contact, token = self._contact(request)
         if coordinator is None:
             return web.Response(status=404, text="Not found")

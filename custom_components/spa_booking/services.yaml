@@ -705,6 +705,12 @@ add_operator:
       default: true
       selector:
         boolean:
+    report_monthly:
+      name: Riepilogo mensile
+      description: Riceve il proprio riepilogo personale a inizio mese.
+      default: true
+      selector:
+        boolean:
     gender:
       name: Genere
       description: F = donna (massaggiatrice), M = uomo (massaggiatore), vuoto = non indicato.
