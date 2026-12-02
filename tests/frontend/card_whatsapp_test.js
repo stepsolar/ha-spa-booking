@@ -46,8 +46,33 @@ assert(box.textContent.includes("+393331234567 (Hotel)"), "linked number shown")
 assert(buttons(box).includes("Scollega") && !buttons(box).includes("Collega WhatsApp"), "connected: Scollega");
 assert(card.polling === false, "connected: no polling");
 
+// 3.25.0: choice between the own connection and Gestione Hotel's WhatsApp.
+card = makeCard({ state: "connected", label: "Connesso" });
+box = card._whatsappEngineBox(boxFn, { whatsapp_engine: "integrated" });
+assert(buttons(box).includes("Collegamento di Spa Booking") && buttons(box).includes("WhatsApp di Gestione Hotel"), "engine choice");
+card = makeCard({ state: "connected", label: "Connesso tramite Gestione Hotel", phone: "390925992446", via: "gestione_hotel" });
+box = card._whatsappEngineBox(boxFn, { whatsapp_engine: "gestione_hotel", gh_url: "http://127.0.0.1:8000", gh_key_set: true });
+assert(box.textContent.includes("Connesso tramite Gestione Hotel · +390925992446"), "Gestione Hotel: state and number");
+assert(!buttons(box).includes("Collega WhatsApp") && !buttons(box).includes("Scollega") && !all(box).some((n) => n.tagName === "IMG"),
+  "Gestione Hotel: no QR, no link or unlink here");
+assert(buttons(box).includes("Salva") && box.textContent.includes("Indirizzo di Gestione Hotel"), "Gestione Hotel: address and key");
+assert(card.polling === false, "Gestione Hotel connected: no polling");
+
 // Actions.
 (async () => {
+  // switching to Gestione Hotel: the form, then saving address and key
+  card = makeCard({ state: "connected", label: "Connesso" });
+  box = card._whatsappEngineBox(boxFn, { whatsapp_engine: "integrated" });
+  await all(box).find((n) => n.tagName === "BUTTON" && n.textContent.includes("WhatsApp di Gestione Hotel")).listeners.click[0]();
+  assert(card._ghForm === true && card.calls.length === 0, "choosing Gestione Hotel opens its form, nothing saved yet");
+  box = card._whatsappEngineBox(boxFn, { whatsapp_engine: "integrated" });
+  const inputs = all(box).filter((n) => n.tagName === "INPUT");
+  inputs[0].value = "http://127.0.0.1:8000"; inputs[1].value = "ghwa_x";
+  await all(box).find((n) => n.tagName === "BUTTON" && n.textContent.includes("Salva e usa Gestione Hotel")).listeners.click[0]();
+  const saved = card.calls.find((c) => c[0] === "update_settings");
+  assert(saved && saved[1].whatsapp_engine === "gestione_hotel" && saved[1].gh_key === "ghwa_x" && saved[1].gh_url === "http://127.0.0.1:8000",
+    "address and key saved");
+
   card = makeCard({ state: "pairing" });
   card._waPairPhone = "333 1234567";
   await card._waPairCode();

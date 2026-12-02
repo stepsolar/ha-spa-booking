@@ -1283,9 +1283,15 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         "promo_order": _norm_form_order(
             raw.get("promo_order"), PROMO_BLOCK_COLUMNS
         ),
-        # WhatsApp is the connection built into Spa Booking (2.9.0: the WAHA
-        # add-on is no longer supported; old waha_* settings are dropped).
-        "whatsapp_engine": "integrated",
+        # WhatsApp: the connection built into Spa Booking (2.9.0: the WAHA
+        # add-on is no longer supported; old waha_* settings are dropped), or
+        # the number already linked in Gestione Hotel (3.25.0).
+        "whatsapp_engine": (
+            "gestione_hotel" if raw.get("whatsapp_engine") == "gestione_hotel" else "integrated"
+        ),
+        "gh_url": str(raw.get("gh_url") or "").strip().rstrip("/"),
+        # The key Gestione Hotel created for Spa Booking: never sent to the card.
+        "gh_key": str(raw.get("gh_key") or "").strip(),
         # Public booking API for the hotel website. The site is another origin
         # and cannot use the Lovelace websocket, so it talks to the three HTTP
         # views in ``public.py``; every call must carry this token. Nothing

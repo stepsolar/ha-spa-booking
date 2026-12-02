@@ -1094,7 +1094,9 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("web_show_packages"): cv.boolean,
         vol.Optional("web_accent"): vol.Any(cv.string, None),
         vol.Optional("web_public_url"): vol.Any(cv.string, None),
-        vol.Optional("whatsapp_engine"): vol.In(["integrated"]),
+        vol.Optional("whatsapp_engine"): vol.In(["integrated", "gestione_hotel"]),
+        vol.Optional("gh_url"): vol.Any(cv.string, None),
+        vol.Optional("gh_key"): vol.Any(cv.string, None),
         vol.Optional("telegram_bot_token"): vol.Any(cv.string, None),
         # Configuration tab: the order of the treatments, as dragged.
         vol.Optional("treatments_order"): vol.Any(
@@ -1751,7 +1753,7 @@ async def _require_admin(call: ServiceCall, coordinator: SpaBookingCoordinator) 
 #: Secrets that only an administrator may read back from the dataset.
 _SECRET_SETTINGS = (
     "web_token", "smtp_password", "telegram_bot_token",
-    "google_client_secret", "google_refresh_token", "wp_secret", "ai_key_hash",
+    "google_client_secret", "google_refresh_token", "wp_secret", "ai_key_hash", "gh_key",
 )
 
 
@@ -2879,6 +2881,8 @@ async def _async_export_data(call: ServiceCall) -> ServiceResponse:
         KEY_PROFILES: access.public_profiles(settings.get(KEY_PROFILES) or {}),
         "smtp_password": "",
         "smtp_password_set": bool(((coordinator.data or {}).get("settings") or {}).get("smtp_password")),
+        "gh_key": "",
+        "gh_key_set": bool(((coordinator.data or {}).get("settings") or {}).get("gh_key")),
         "google_client_secret": "",
         "google_refresh_token": "",
         "google_secret_set": bool(((coordinator.data or {}).get("settings") or {}).get("google_client_secret")),
