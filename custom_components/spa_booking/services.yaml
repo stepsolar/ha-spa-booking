@@ -844,9 +844,9 @@ import_clienti_csv:
     csv:
       name: Contenuto CSV
       required: true
-      multiline: true
       selector:
         text:
+          multiline: true
 
 get_monthly_report:
   name: Report mensile massaggi
@@ -1402,9 +1402,9 @@ send_promo:
         object:
     message:
       name: Messaggio (vuoto = modello salvato)
-      multiline: true
       selector:
         text:
+          multiline: true
     promo_id:
       name: ID della promo salvata (vuoto = promo predefinita)
       selector:
