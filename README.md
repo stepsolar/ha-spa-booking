@@ -55,6 +55,12 @@ numero). Non è un canale ufficiale di WhatsApp: il telefono deve restare con
 WhatsApp installato e connettersi almeno ogni 14 giorni. Funziona su
 processori Intel/AMD a 64 bit (mini PC, NUC, macchine virtuali).
 
+**WhatsApp di Gestione Hotel** (3.25) — se il numero dell'hotel è già
+collegato in Gestione Hotel, in Configurazione › WhatsApp scegli *WhatsApp
+di Gestione Hotel*, scrivi l'indirizzo di Gestione Hotel (sullo stesso
+server: `http://127.0.0.1:8000`) e incolla la chiave creata in Gestione
+Hotel › Comunicazioni › Collega WhatsApp › Spa Booking.
+
 **Telegram** — su Telegram crea un bot con **@BotFather** (`/newbot`),
 incolla il token in Collegamenti e premi **Salva e collega**. Ogni operatore
 scrive `/start` al bot e riceve il codice della sua chat da inserire nella
@@ -111,6 +117,16 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.25.0** — (serve il riavvio di Home Assistant)
+  - **WhatsApp di Gestione Hotel**: in Configurazione › WhatsApp si sceglie
+    tra il collegamento proprio di Spa Booking e il numero già collegato in
+    **Gestione Hotel** (dalla 0.27.0). Basta l'indirizzo di Gestione Hotel e
+    la chiave creata là (Comunicazioni › Collega WhatsApp › Spa Booking):
+    conferme, promemoria, offerte e risposte partono dal numero dell'hotel,
+    le risposte degli ospiti e degli operatori arrivano a Spa Booking e
+    restano visibili anche nella chat di Gestione Hotel. Spa Booking chiama
+    solo Gestione Hotel, mai il contrario; il numero si collega e si
+    scollega in Gestione Hotel. La chiave non torna mai alla scheda.
 - **v3.24.2** — (serve il riavvio di Home Assistant)
   - **Accessori pagati una volta per persona**: in una prenotazione con più
     trattamenti per persona l'accessorio si contava su ogni trattamento

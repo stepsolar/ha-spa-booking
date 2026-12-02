@@ -642,6 +642,18 @@ quel numero, anche se non avete mai scritto prima.
 
 ![WhatsApp](anteprime/v3/v3-13-whatsapp.png)
 
+**WhatsApp di Gestione Hotel** (3.25): se l'hotel usa Gestione Hotel e ha
+già collegato lì il suo numero, Spa Booking può usare lo stesso numero
+invece di collegarne uno suo. In Configurazione › WhatsApp premi *WhatsApp di
+Gestione Hotel*, scrivi l'indirizzo di Gestione Hotel e incolla la chiave
+creata in Gestione Hotel › Comunicazioni › Collega WhatsApp › Spa Booking,
+poi *Salva e usa Gestione Hotel*. Da quel momento conferme, promemoria,
+offerte e risposte partono dal numero dell'hotel; i messaggi degli ospiti e
+degli operatori arrivano qui come prima e si vedono anche nella chat di
+Gestione Hotel, dove i messaggi della spa hanno l'autore «Spa Booking». Il
+numero si collega e si scollega in Gestione Hotel; per tornare al
+collegamento proprio premi *Collegamento di Spa Booking*.
+
 **La chat nelle schede** (3.5): la stessa conversazione si legge e si
 continua senza cambiare pagina:
 

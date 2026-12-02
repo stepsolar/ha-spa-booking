@@ -878,11 +878,24 @@ update_settings:
     whatsapp_engine:
       name: Collegamento WhatsApp
       description: >-
-        Sempre "integrated": il collegamento integrato in Spa Booking.
+        "integrated" (collegamento integrato in Spa Booking) oppure
+        "gestione_hotel" (il numero collegato in Gestione Hotel, 3.25.0).
       selector:
         select:
           options:
             - integrated
+            - gestione_hotel
+    gh_url:
+      name: Indirizzo di Gestione Hotel
+      example: http://127.0.0.1:8000
+      selector:
+        text:
+    gh_key:
+      name: Chiave di Gestione Hotel
+      description: Creata in Gestione Hotel › Comunicazioni › Collega WhatsApp. Vuota = lascia quella salvata.
+      selector:
+        text:
+          type: password
     telegram_config_entry_id:
       name: ID configurazione bot Telegram
       example: 01JZ6G7TT8APQ8WCXEPRCDNQFN

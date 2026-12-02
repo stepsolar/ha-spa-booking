@@ -141,6 +141,7 @@ from . import access, email_sender, gdrive_backup, google_auth, messaging, poste
 from . import site_contacts as site_mod
 from .waha import WahaAuthenticationError, WahaError
 from .waha_inbound import WahaInbound
+from .gh_bridge import SESSION as GH_SESSION, GhBridge
 from .wa_bridge import WaBridge
 from .normalize import (
     _add_months,
@@ -335,7 +336,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The internal timers, attached by async_setup_entry.
         self.scheduler: Any = None
         # The built-in WhatsApp connection, when chosen (beta).
-        self.wa_bridge: WaBridge | None = None
+        self.wa_bridge: WaBridge | GhBridge | None = None
         #: Who is using each shared reception tablet (in memory only).
         self.pin_sessions = access.PinSessions()
         super().__init__(
@@ -10377,7 +10378,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     merged.append(item)
                 changes["partner_campaigns"] = merged
             # The card never sees the mailbox password: empty means «keep it».
-            for secret in ("smtp_password", "google_client_secret"):
+            for secret in ("smtp_password", "google_client_secret", "gh_key"):
                 if changes.get(secret) == "":
                     changes.pop(secret)
             for key, value in changes.items():
@@ -10396,7 +10397,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if pairing_changed:
                 self._wp_apply_pairing()
             await self._async_save()
-        if "whatsapp_engine" in changes:
+        if {"whatsapp_engine", "gh_url", "gh_key"} & set(changes):
             await self.async_apply_whatsapp_engine()
         if "telegram_bot_token" in changes:
             await self.async_apply_telegram()
@@ -10448,22 +10449,37 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def whatsapp_engine(self) -> str:
-        """Always "integrated": the WAHA add-on is gone (2.9.0)."""
-        return "integrated"
+        """"integrated" (built into Spa Booking) or "gestione_hotel" (3.25.0)."""
+        settings = (self._data or {}).get(KEY_SETTINGS) or {}
+        return "gestione_hotel" if settings.get("whatsapp_engine") == "gestione_hotel" else "integrated"
 
     async def async_apply_whatsapp_engine(self) -> None:
-        """Start or stop the built-in WhatsApp connection to match the settings."""
-        if self.whatsapp_engine == "integrated":
-            if self.wa_bridge is None:
-                inbound = WahaInbound(
-                    self.hass, self, webhook_id="", secret="", session="spa"
-                )
-                self.wa_bridge = WaBridge(self.hass, inbound)
-                self.wa_bridge.listeners.append(self.async_update_listeners)
-                await self.wa_bridge.async_start()
-        elif self.wa_bridge is not None:
+        """Start the WhatsApp connection the settings ask for, stopping the other one."""
+        settings = (self._data or {}).get(KEY_SETTINGS) or {}
+        if self.whatsapp_engine == "gestione_hotel":
+            url, key = str(settings.get("gh_url") or ""), str(settings.get("gh_key") or "")
+            current = self.wa_bridge
+            if isinstance(current, GhBridge) and (current.url, current.key) == (url.rstrip("/"), key):
+                return
+            if current is not None:
+                self.wa_bridge = None
+                await current.async_stop()
+            inbound = WahaInbound(self.hass, self, webhook_id="", secret="", session=GH_SESSION)
+            bridge = GhBridge(self.hass, inbound, url, key)
+            bridge.listeners.append(self.async_update_listeners)
+            self.wa_bridge = bridge
+            await bridge.async_start()
+            return
+        if isinstance(self.wa_bridge, GhBridge):
             bridge, self.wa_bridge = self.wa_bridge, None
             await bridge.async_stop()
+        if self.wa_bridge is None:
+            inbound = WahaInbound(
+                self.hass, self, webhook_id="", secret="", session="spa"
+            )
+            self.wa_bridge = WaBridge(self.hass, inbound)
+            self.wa_bridge.listeners.append(self.async_update_listeners)
+            await self.wa_bridge.async_start()
 
     async def async_stop_whatsapp(self) -> None:
         """Stop the built-in connection (entry unloaded, Home Assistant closing)."""

@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.24.2";
+const CARD_VERSION = "3.25.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -3195,9 +3195,25 @@ class SpaBookingCard extends HTMLElement {
    * type on the phone, and the buttons to link and unlink.
    */
   _whatsappEngineBox(box, settings) {
-    // 2.9.0: WhatsApp is always the connection built into Spa Booking (the
-    // WAHA add-on is gone).
+    // 2.9.0: the connection built into Spa Booking (the WAHA add-on is gone).
+    // 3.25.0: or the number already linked in Gestione Hotel.
     const node = box("whatsapp_engine", "Collegamento WhatsApp");
+    const viaGh = settings.whatsapp_engine === "gestione_hotel";
+    const choose = async (engine) => {
+      if ((engine === "gestione_hotel") === viaGh) return;
+      if (engine === "integrated" && !window.confirm("Tornare al collegamento proprio di Spa Booking? Dovrai collegare il numero con il codice QR.")) return;
+      if (engine === "gestione_hotel") { this._ghForm = true; this._render(); return; }
+      try { await this._call("update_settings", { whatsapp_engine: "integrated" }); } catch (error) { /* shown */ }
+      this._waStatus = null; this._waRefresh();
+    };
+    node.appendChild(el("div", { class: "row tight wa-engine", role: "group", "aria-label": "Come invia WhatsApp la spa" },
+      el("button", { class: `btn small ${!viaGh && !this._ghForm ? "primary" : ""}`, "aria-pressed": String(!viaGh && !this._ghForm), disabled: this._busy,
+        on: { click: () => { this._ghForm = false; choose("integrated"); } } },
+        el("ha-icon", { icon: "mdi:whatsapp" }), "Collegamento di Spa Booking"),
+      el("button", { class: `btn small ${viaGh || this._ghForm ? "primary" : ""}`, "aria-pressed": String(viaGh || !!this._ghForm), disabled: this._busy,
+        on: { click: () => choose("gestione_hotel") } },
+        el("ha-icon", { icon: "mdi:hotel" }), "WhatsApp di Gestione Hotel")));
+    if (viaGh || this._ghForm) return this._ghWhatsappBox(node, settings, viaGh);
     node.appendChild(el("div", { class: "hint" },
       "Spa Booking si collega da solo al numero dell'hotel, come WhatsApp Web: nessun add-on da installare."));
 
@@ -3270,6 +3286,50 @@ class SpaBookingCard extends HTMLElement {
     // While something is changing, the state is asked again every few seconds.
     if (["starting", "pairing", "connecting", "disconnected"].includes(state)) this._waStartPolling();
     else this._waStopPolling();
+    return node;
+  }
+
+  /**
+   * 3.25.0: «WhatsApp di Gestione Hotel». The number is linked in Gestione
+   * Hotel; here only its address and the key it created for Spa Booking.
+   */
+  _ghWhatsappBox(node, settings, active) {
+    node.appendChild(el("div", { class: "hint" },
+      "Un solo numero per hotel e spa: conferme, promemoria e risposte partono dal WhatsApp collegato in Gestione Hotel, e le risposte degli ospiti arrivano qui e anche nella chat di Gestione Hotel."));
+    if (active) {
+      const status = this._waStatus || { state: "starting", label: "Avvio in corso" };
+      if (!this._waStatus && !this._waLoading) this._waRefresh();
+      const state = status.state;
+      const tone = state === "connected" ? "ok" : ["missing", "unauthorized", "disconnected", "stopped"].includes(state) ? "error" : "";
+      node.appendChild(el("div", { class: `wa-state ${tone}` },
+        el("ha-icon", { icon: state === "connected" ? "mdi:check-circle" : tone === "error" ? "mdi:alert-circle" : "mdi:progress-clock" }),
+        el("span", {}, status.label || state,
+          state === "connected" && status.phone ? ` · +${status.phone}${status.push_name ? ` (${status.push_name})` : ""}` : "")));
+      if (status.detail && state !== "connected") node.appendChild(el("div", { class: "hint" }, status.detail));
+      if (["starting", "pairing", "disconnected", "missing"].includes(state)) this._waStartPolling();
+      else this._waStopPolling();
+    }
+    const urlInput = el("input", { class: "input", type: "url", value: settings.gh_url || "",
+      placeholder: "http://127.0.0.1:8000", on: { keydown: (event) => event.stopPropagation() } });
+    const keyInput = el("input", { class: "input", type: "password", autocomplete: "new-password",
+      placeholder: settings.gh_key_set ? "•••••• chiave salvata" : "ghwa_…", on: { keydown: (event) => event.stopPropagation() } });
+    node.appendChild(el("label", { class: "field" }, el("span", {}, "Indirizzo di Gestione Hotel"), urlInput));
+    node.appendChild(el("label", { class: "field" }, el("span", {}, "Chiave di collegamento"), keyInput));
+    node.appendChild(el("div", { class: "hint" },
+      "La chiave si crea in Gestione Hotel › Comunicazioni › Collega WhatsApp › Spa Booking. Se Spa Booking gira sullo stesso server di Gestione Hotel l'indirizzo è http://127.0.0.1:8000."));
+    node.appendChild(el("div", { class: "row tight" },
+      el("button", { class: "btn small primary", disabled: this._busy, on: { click: async () => {
+        const url = String(urlInput.value || "").trim();
+        const key = String(keyInput.value || "").trim();
+        if (!url) { this._message = { kind: "error", text: "Scrivi l'indirizzo di Gestione Hotel." }; this._render(); return; }
+        if (!key && !settings.gh_key_set) { this._message = { kind: "error", text: "Incolla la chiave creata in Gestione Hotel." }; this._render(); return; }
+        const changes = { whatsapp_engine: "gestione_hotel", gh_url: url };
+        if (key) changes.gh_key = key;
+        try { await this._call("update_settings", changes); this._ghForm = false; } catch (error) { /* shown */ }
+        this._waStatus = null; this._waRefresh();
+      } } }, el("ha-icon", { icon: "mdi:content-save" }), active ? "Salva" : "Salva e usa Gestione Hotel"),
+      active ? el("button", { class: "btn small", disabled: this._busy, on: { click: () => this._waRefresh() } },
+        el("ha-icon", { icon: "mdi:refresh" }), "Aggiorna") : null));
     return node;
   }
 
