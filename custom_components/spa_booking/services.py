@@ -140,6 +140,7 @@ SERVICE_LOYALTY_REWARD = "loyalty_reward"
 SERVICE_LOYALTY_ADJUST = "loyalty_adjust"
 SERVICE_VOUCHER_CLIENTS = "voucher_clients"
 SERVICE_SITE_CLIENT = "site_client"
+SERVICE_OPERATOR_DAY = "operator_day"
 SERVICE_SAVE_PARTNER = "save_partner"
 SERVICE_PARTNER_POINTS_ADJUST = "partner_points_adjust"
 SERVICE_SET_APPOINTMENT_PARTNER = "set_appointment_partner"
@@ -279,6 +280,7 @@ ALL_SERVICES = (
     SERVICE_LOYALTY_ADJUST,
     SERVICE_VOUCHER_CLIENTS,
     SERVICE_SITE_CLIENT,
+    SERVICE_OPERATOR_DAY,
     SERVICE_SAVE_PARTNER,
     SERVICE_PARTNER_POINTS_ADJUST,
     SERVICE_SET_APPOINTMENT_PARTNER,
@@ -1063,6 +1065,13 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("loyalty_reward"): vol.Any(vol.Coerce(int), None),
         vol.Optional("loyalty_auto"): vol.Any(cv.boolean, None),
         vol.Optional("loyalty_message"): vol.Any(cv.string, None),
+        vol.Optional("op_day_enabled"): cv.boolean,
+        vol.Optional("op_day_when"): vol.In(["same", "eve"]),
+        vol.Optional("op_day_time"): cv.string,
+        vol.Optional("op_day_notes"): cv.boolean,
+        vol.Optional("op_day_spa"): cv.boolean,
+        vol.Optional("op_day_message"): vol.Any(cv.string, None),
+        vol.Optional("op_day_skip"): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional("voucher_points_message"): vol.Any(cv.string, None),
         vol.Optional("promo_order"): vol.Any(
             {
@@ -1395,6 +1404,16 @@ VOUCHER_CLIENTS_SCHEMA = vol.Schema(
         vol.Optional("award_points", default=True): cv.boolean,
         vol.Optional("send_message", default=True): cv.boolean,
         vol.Optional("register_recipient", default=True): cv.boolean,
+    },
+    extra=vol.PREVENT_EXTRA,
+)
+
+OPERATOR_DAY_SCHEMA = vol.Schema(
+    {
+        vol.Required("action"): vol.In(["preview", "test", "send"]),
+        vol.Optional("date"): vol.Any(cv.date, None),
+        vol.Optional("test_phone"): cv.string,
+        vol.Optional("operator_id"): cv.string,
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -2025,6 +2044,21 @@ async def _async_voucher_clients(call: ServiceCall) -> ServiceResponse:
         award_points=data.get("award_points", True), send_message=data.get("send_message", True),
         register_recipient=data.get("register_recipient", True), by=_acting_name(),
     )
+
+
+async def _async_operator_day(call: ServiceCall) -> ServiceResponse:
+    """The operators' massages of the day (3.26.0): preview, a test, or send now."""
+    coordinator = _coordinator(call)
+    data = call.data
+    day = data.get("date") or coordinator.operator_day_target()
+    if data["action"] == "preview":
+        return {"day": day.isoformat(), "operators": coordinator.operator_day_preview(day)}
+    if data["action"] == "test":
+        phone = str(data.get("test_phone") or "").strip()
+        if not phone:
+            raise ValidationError("Scrivi il numero a cui mandare la prova")
+        return await coordinator.async_send_operator_day(day, test_phone=phone, operator_id=data.get("operator_id") or "")
+    return await coordinator.async_send_operator_day(day)
 
 
 async def _async_site_client(call: ServiceCall) -> ServiceResponse:
@@ -3545,6 +3579,7 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
     SERVICE_LOYALTY_ADJUST: (_async_loyalty_adjust, LOYALTY_ADJUST_SCHEMA, SupportsResponse.ONLY),
     SERVICE_VOUCHER_CLIENTS: (_async_voucher_clients, VOUCHER_CLIENTS_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SITE_CLIENT: (_async_site_client, SITE_CLIENT_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_OPERATOR_DAY: (_async_operator_day, OPERATOR_DAY_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SAVE_PARTNER: (_async_save_partner, SAVE_PARTNER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_DELETE_PARTNER: (_async_delete_partner, DELETE_PARTNER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_IMPORT_PARTNERS: (_async_import_partners, IMPORT_PARTNERS_SCHEMA, SupportsResponse.ONLY),

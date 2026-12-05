@@ -119,6 +119,8 @@ class SpaBookingScheduler:
         # «Pochi ingressi» (3.16.0): told to the desk, so before the quiet hours.
         await self._job(results, "low_spa", coordinator.async_low_spa_tick)
         await self._job(results, "monthly_report", coordinator.async_monthly_report_tick)
+        # 3.26.0: each operator's massages of the day, at the chosen time.
+        await self._job(results, "operator_day", coordinator.async_operator_day_tick)
         # The WordPress shop's vouchers (2.7.0), every 15 minutes.
         await self._job(results, "wp_shop", coordinator.async_wp_tick)
         # The daily backup on Google Drive (2.8.0).

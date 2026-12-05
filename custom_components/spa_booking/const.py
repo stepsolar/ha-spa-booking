@@ -848,6 +848,19 @@ DEFAULT_VOUCHER_POINTS_MESSAGE: Final = "\n".join(
     ]
 )
 
+#: 3.26.0: to each operator, her massages of the day (Notifiche › Operatrici).
+DEFAULT_OP_DAY_MESSAGE: Final = "\n".join(
+    [
+        "Buongiorno {nome} 🌿",
+        "Ecco i tuoi massaggi di {quando}, {data}:",
+        "",
+        "{elenco}",
+        "",
+        "{totale}",
+        "Buon lavoro! – Spa Il Marchese",
+    ]
+)
+
 DEFAULT_LOYALTY_MESSAGE: Final = "\n".join(
     [
         "Gentile {nome}, grazie per la Sua fedeltà! 💆‍♀️✨",

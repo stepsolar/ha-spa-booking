@@ -1784,6 +1784,32 @@ loyalty_reward:
       selector:
         boolean:
 
+operator_day:
+  name: Massaggi del giorno alle operatrici
+  description: >-
+    Il promemoria con i massaggi del giorno di ogni operatrice: anteprima,
+    prova a un numero, o invio adesso a tutte.
+  fields:
+    action:
+      name: Azione
+      required: true
+      selector:
+        select:
+          options: ["preview", "test", "send"]
+    date:
+      name: Giorno
+      description: Vuoto = il giorno del promemoria (oggi o domani).
+      selector:
+        date:
+    test_phone:
+      name: Telefono della prova
+      selector:
+        text:
+    operator_id:
+      name: Operatrice della prova
+      selector:
+        text:
+
 site_client:
   name: Scheda cliente di una persona del sito
   description: Apre (e crea se manca) la scheda cliente di una persona di Clienti › Sito.

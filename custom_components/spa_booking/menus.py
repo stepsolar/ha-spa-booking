@@ -101,7 +101,7 @@ TAB_SERVICES: dict[str, frozenset[str]] = {
     "contabilita": frozenset({"get_monthly_report"}),
     "operatori": frozenset({"add_operator", "update_operator", "delete_operator", "send_operator_message"}),
     "blocchi": frozenset({"add_closure", "delete_closure", "clear_slot_block"}),
-    "notifiche": frozenset({"send_test_message", "voucher_expiry_reminder"}),
+    "notifiche": frozenset({"send_test_message", "voucher_expiry_reminder", "operator_day"}),
     "promo": frozenset({"send_promo", "promo_automatico", "promo_voucher_tick"}),
     "email": frozenset({"test_email", "google_auth_url", "google_disconnect"}),
     "impostazioni": frozenset({
