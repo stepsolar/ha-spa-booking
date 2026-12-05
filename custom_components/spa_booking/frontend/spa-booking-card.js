@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.25.0";
+const CARD_VERSION = "3.26.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -229,6 +229,34 @@ const NOTIFY_HOURS = (draft, key, fallback, min, changed) => el("input", {
   on: { input: (event) => { draft[key] = event.target.value; changed(); } },
 });
 const OPERATOR_MESSAGES = [
+  // 3.26.0: each operator's massages of the day, at one time for all.
+  { id: "op_day", group: "Programma del giorno", icon: "mdi:clipboard-text-clock-outline", title: "Massaggi del giorno", key: "op_day_message",
+    when: (draft) => `${draft.op_day_when === "eve" ? "La sera prima" : "Il giorno stesso"} alle ${draft.op_day_time || "08:00"}`,
+    auto: (draft) => !!draft.op_day_enabled,
+    description: "Ogni operatrice riceve l'elenco dei suoi massaggi. Chi quel giorno non ne ha non riceve niente.",
+    chips: [["{nome}", "Nome dell'operatrice"], ["{quando}", "oggi o domani"], ["{data}", "Giorno «sabato 5 dicembre»"],
+      ["{elenco}", "I suoi massaggi, uno per riga"], ["{totale}", "Quanti massaggi e quante ore"]],
+    options: (draft, changed, rerender) => [
+      el("label", { class: "nt-auto" },
+        el("input", { type: "checkbox", checked: !!draft.op_day_enabled,
+          on: { change: (event) => { draft.op_day_enabled = event.target.checked; changed(); rerender(); } } }),
+        el("span", {}, "Invia il promemoria")),
+      NOTIFY_FIELD("Quando", el("select", { class: "input", on: { change: (event) => { draft.op_day_when = event.target.value; changed(); rerender(); } } },
+        el("option", { value: "same", selected: draft.op_day_when !== "eve" }, "Il giorno stesso (i massaggi di oggi)"),
+        el("option", { value: "eve", selected: draft.op_day_when === "eve" }, "La sera prima (i massaggi di domani)"))),
+      NOTIFY_FIELD("Alle ore", el("input", { class: "input", type: "time", value: draft.op_day_time || "08:00",
+        on: { change: (event) => { draft.op_day_time = event.target.value || "08:00"; changed(); rerender(); } } }),
+      "Un'ora per tutte; parte una volta al giorno."),
+      el("label", { class: "nt-auto" },
+        el("input", { type: "checkbox", checked: draft.op_day_notes !== false,
+          on: { change: (event) => { draft.op_day_notes = event.target.checked; changed(); } } }),
+        el("span", {}, "Con le note dell'appuntamento")),
+      el("label", { class: "nt-auto" },
+        el("input", { type: "checkbox", checked: !!draft.op_day_spa,
+          on: { change: (event) => { draft.op_day_spa = event.target.checked; changed(); } } }),
+        el("span", {}, "Anche gli ingressi spa assegnati a lei")),
+    ],
+    after: (draft, changed, card) => card._opDayAfter(draft, changed) },
   { id: "op_offer", group: "Turni da confermare", icon: "mdi:hand-heart", title: "Proposta di turno", key: "op_offer_message",
     when: (draft) => `Risposta entro ${draft.offer_timeout_hours != null ? draft.offer_timeout_hours : 24} ore`, auto: () => true,
     description: "Il massaggio proposto all'operatrice, che risponde CONFERMO, NON DISPONIBILE o DISPONIBILE DI NUOVO.", chips: OP_CHIPS,
@@ -281,6 +309,7 @@ const NOTIFY_SAVE_KEYS = [
   "offer_timeout_hours", "offer_reminder_hours",
   ...OPERATOR_MESSAGES.map((m) => m.key),
   "report_telegram_chats", "report_whatsapp_chat", "report_per_operator", "telegram_config_entry_id",
+  "op_day_enabled", "op_day_when", "op_day_time", "op_day_notes", "op_day_spa", "op_day_skip",
 ];
 
 // Icons that fit a spa accessory, offered with one tap in its popup.
@@ -19380,6 +19409,15 @@ class SpaBookingCard extends HTMLElement {
   /** The text of a message with example data, as the guest would read it. */
   _notifySample(message, draft) {
     let text = String(draft[message.key] || "");
+    if (message.id === "op_day") {
+      const eve = draft.op_day_when === "eve";
+      const list = ["• 10:00–10:50 *Massaggio Relax 50 min* · Anna Rossi",
+        ...(draft.op_day_notes !== false ? ["   📝 preferisce pressione leggera"] : []),
+        "• 15:00–16:30 *Massaggio di coppia 90 min* · Sara Verdi (Persona 1), insieme a Laura"].join("\n");
+      return text.replace(/\{nome\}/g, "Giulia").replace(/\{quando\}/g, eve ? "domani" : "oggi")
+        .replace(/\{data\}/g, "sabato 5 dicembre").replace(/\{elenco\}/g, list)
+        .replace(/\{totale\}/g, "Totale: 2 massaggi · 2 ore e 20 min").trim();
+    }
     if (message.id.startsWith("op_")) {
       // The operators' messages: their sample, and a line whose fields are
       // all empty is dropped — as Spa Booking does when it sends them.
@@ -19488,7 +19526,7 @@ class SpaBookingCard extends HTMLElement {
         el("div", { class: "nt-label" }, "Anteprima con dati di esempio"),
         el("div", { class: "nt-phone" }, bubble,
           el("div", { class: "nt-phone-time" }, "10:31 ✓✓")))));
-    if (message.after) editor.appendChild(message.after(draft, changed));
+    if (message.after) editor.appendChild(message.after(draft, changed, this));
 
     editor.appendChild(el("div", { class: "nt-foot" },
       el("button", {
@@ -19540,6 +19578,73 @@ class SpaBookingCard extends HTMLElement {
     grid.appendChild(list);
     grid.appendChild(this._notifyEditor(current, draft));
     return grid;
+  }
+
+  /**
+   * Under «Massaggi del giorno» (3.26.0): who gets it, with a tick each, how
+   * many massages she has on the next day it goes out, and «Invia adesso».
+   */
+  _opDayAfter(draft, changed) {
+    const box = el("div", { class: "cfg-box opday" });
+    const state = this._opDay || (this._opDay = { loading: false, preview: null, error: "" });
+    if (!state.preview && !state.loading && !state.error) {
+      state.loading = true;
+      this._service("operator_day", { action: "preview" })
+        .then((response) => { state.preview = response || { operators: [] }; })
+        .catch((error) => { state.error = this._friendlyError(error, "Anteprima non disponibile."); })
+        .finally(() => { state.loading = false; this._render(); });
+    }
+    const skip = new Set(draft.op_day_skip || []);
+    const dayLabel = state.preview && state.preview.day
+      ? new Date(`${state.preview.day}T00:00:00`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : "";
+    box.appendChild(el("div", { class: "nt-label" }, `Chi lo riceve${dayLabel ? ` · ${dayLabel}` : ""}`));
+    if (state.loading) box.appendChild(el("div", { class: "dim small" }, "Carico…"));
+    if (state.error) box.appendChild(el("div", { class: "error" }, state.error));
+    ((state.preview && state.preview.operators) || []).forEach((op) => {
+      const on = !skip.has(op.operator_id);
+      const what = op.count ? `${op.count} ${op.count === 1 ? "massaggio" : "massaggi"}` : "nessun massaggio: non riceve niente";
+      const how = op.channels && op.channels.length ? "" : " · senza WhatsApp/Telegram nella sua scheda";
+      box.appendChild(el("label", { class: `opday-row${on ? "" : " off"}` },
+        el("span", { class: "grow" }, el("b", {}, op.name), el("span", { class: "dim small" }, ` · ${on ? what : "promemoria spento"}${how}`)),
+        el("input", { type: "checkbox", checked: on, on: { change: (event) => {
+          const next = new Set(draft.op_day_skip || []);
+          if (event.target.checked) next.delete(op.operator_id); else next.add(op.operator_id);
+          draft.op_day_skip = [...next];
+          changed();
+          this._render();
+        } } })));
+    });
+    box.appendChild(el("div", { class: "row tight" },
+      el("button", { class: "btn small", disabled: this._busy, on: { click: () => { this._opDay = null; this._render(); } } },
+        el("ha-icon", { icon: "mdi:refresh" }), "Aggiorna"),
+      el("button", {
+        class: "btn small wa", disabled: this._busy || !((state.preview && state.preview.operators) || []).some((o) => o.count),
+        title: "Manda a ognuna il suo programma, anche se il promemoria è già partito",
+        on: { click: async () => {
+          if (!window.confirm("Mandare adesso a ogni operatrice i suoi massaggi?")) return;
+          try {
+            const result = await this._service("operator_day", { action: "send" });
+            this._message = { kind: result && result.failed ? "warn" : "ok",
+              text: `Promemoria inviato a ${result ? result.sent : 0}${result && result.failed ? `, ${result.failed} non riusciti` : ""}.` };
+          } catch (error) { this._message = { kind: "error", text: this._friendlyError(error, "Non inviato.") }; }
+          this._render();
+        } },
+      }, el("ha-icon", { icon: "mdi:whatsapp" }), "Invia adesso a tutte"),
+      el("button", {
+        class: "btn small", disabled: this._busy || !draft.notify_test_phone,
+        title: "Il programma della prima operatrice con massaggi, al numero di prova qui sotto",
+        on: { click: async () => {
+          try {
+            const result = await this._service("operator_day", { action: "test", test_phone: draft.notify_test_phone });
+            this._message = { kind: result && result.sent ? "ok" : "warn",
+              text: result && result.sent ? "Prova inviata con un programma vero." : "Nessuna operatrice ha massaggi in quel giorno." };
+          } catch (error) { this._message = { kind: "error", text: this._friendlyError(error, "Prova non inviata.") }; }
+          this._render();
+        } },
+      }, el("ha-icon", { icon: "mdi:send" }), "Prova con dati veri")));
+    box.appendChild(el("div", { class: "dim small" },
+      "Le spunte valgono dopo «Salva». Le modifiche fatte dopo l'invio arrivano come sempre con gli avvisi «Appuntamento modificato» o «annullato»."));
+    return box;
   }
 
   _notifyReport(draft) {
@@ -26218,6 +26323,10 @@ class SpaBookingCard extends HTMLElement {
       .vc-check small { color: var(--secondary-text-color); font-size: 12.5px; }
       .vc-check.off { opacity: .55; cursor: default; }
       .vc-actions { justify-content: flex-end; margin-top: 12px; }
+      .opday { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+      .opday-row { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--divider-color, #eef0f2); cursor: pointer; }
+      .opday-row input { width: 18px; height: 18px; }
+      .opday-row.off b { color: var(--secondary-text-color); }
       .day-block { max-width: 560px; }
       .ag-wd-shut { display: inline-flex; align-items: center; gap: 3px; color: var(--error-color, #c62828); font-weight: 600; }
       .ag-wd-shut ha-icon { --mdc-icon-size: 13px; }

@@ -117,6 +117,12 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.26.0** — (serve il riavvio di Home Assistant)
+  - **Massaggi del giorno alle operatrici**: in Notifiche › Operatrici, ogni
+    operatrice riceve all'ora scelta l'elenco dei suoi massaggi (il giorno
+    stesso o la sera prima), con nome dell'ospite, collega del massaggio di
+    coppia e note; testo modificabile, esclusione per operatrice, «Invia
+    adesso a tutte» e prova con dati veri.
 - **v3.25.0** — (serve il riavvio di Home Assistant)
   - **WhatsApp di Gestione Hotel**: in Configurazione › WhatsApp si sceglie
     tra il collegamento proprio di Spa Booking e il numero già collegato in

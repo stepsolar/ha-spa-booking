@@ -42,6 +42,7 @@ from .const import (
     KEY_PARTNERS,
     KEY_SITE_CONTACTS,
     DEFAULT_LOYALTY_MESSAGE,
+    DEFAULT_OP_DAY_MESSAGE,
     DEFAULT_VOUCHER_POINTS_MESSAGE,
     DEFAULT_PARTNER_REWARD_MESSAGE,
     PROMO_VOUCHER_PENDING,
@@ -11981,6 +11982,156 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         async with self._lock:
             self._data[KEY_SETTINGS][key] = value
             await self._async_save()
+
+    # ------------------------------------------- the operators' day (3.26.0)
+    def operator_day_target(self, now_local: datetime | None = None) -> date:
+        """The day the reminder is about: today, or tomorrow when sent the evening before."""
+        now_local = now_local or dt_util.now()
+        eve = self._data[KEY_SETTINGS].get("op_day_when") == "eve"
+        return now_local.date() + timedelta(days=1 if eve else 0)
+
+    def _operator_day_items(self, operator_id: str, day: date) -> list[dict[str, Any]]:
+        """Her bookings of a day: assigned to her, not cancelled, not still on
+        offer; massages only, unless the spa entries are asked for too."""
+        settings = self._data[KEY_SETTINGS]
+        with_spa = bool(settings.get("op_day_spa"))
+        items = []
+        for appointment in self.appointments:
+            if appointment.get("operator_id") != operator_id or appointment.get("status") == STATUS_CANCELLED:
+                continue
+            if appointment.get("offer_state") == OFFER_PENDING:
+                continue
+            start = dt_util.parse_datetime(str(appointment.get("start") or ""))
+            if start is None or dt_util.as_local(start).date() != day:
+                continue
+            treatment = next((t for t in self.treatments if t["id"] == appointment.get("treatment_id")), None)
+            if treatment is None or not (with_spa or self._treatment_requires_operator(treatment)):
+                continue
+            items.append(appointment)
+        return sorted(items, key=lambda a: str(a.get("start") or ""))
+
+    def format_operator_day(self, operator: dict[str, Any], day: date, items: list[dict[str, Any]]) -> str:
+        """The message: «• 10:00–10:50 *Massaggio Relax* · Anna Rossi», notes below."""
+        settings = self._data[KEY_SETTINGS]
+        lines = []
+        minutes = 0
+        for appointment in items:
+            payload = self.appointment_payload(appointment)
+            start = str(payload.get("start_local") or "")[11:16]
+            end = str(payload.get("end_local") or "")[11:16]
+            name = str((payload.get("treatment") or {}).get("name") or "Trattamento")
+            guest = str((payload.get("client") or {}).get("full_name") or "").strip() or "ospite"
+            line = f"• {start}{'–' + end if end else ''} *{name}* · {guest}"
+            batch = appointment.get("batch_id")
+            if batch:
+                party = [a for a in self.appointments if a.get("batch_id") == batch and a.get("status") != STATUS_CANCELLED]
+                if len({a.get("person") or 0 for a in party}) > 1:
+                    line += f" (Persona {(appointment.get('person') or 0) + 1})"
+                    # A couple's massage: who works next to her.
+                    partners = sorted({
+                        (self._operator(a.get("operator_id")) or {}).get("name") or ""
+                        for a in party
+                        if a.get("id") != appointment.get("id") and a.get("start") == appointment.get("start")
+                        and a.get("operator_id") and a.get("operator_id") != appointment.get("operator_id")
+                    } - {""})
+                    if partners:
+                        line += f", insieme a {', '.join(partners)}"
+            lines.append(line)
+            note = str(appointment.get("notes") or "").strip()
+            if settings.get("op_day_notes", True) and note:
+                lines.append(f"   📝 {note}")
+            try:
+                minutes += int(round((dt_util.parse_datetime(appointment["end"])
+                                      - dt_util.parse_datetime(appointment["start"])).total_seconds() / 60))
+            except (TypeError, KeyError, ValueError):
+                pass
+        hours, rest = divmod(minutes, 60)
+        length = " e ".join(p for p in (
+            f"{hours} {'ora' if hours == 1 else 'ore'}" if hours else "",
+            f"{rest} min" if rest else "") if p)
+        count = len(items)
+        total = f"Totale: {count} {'massaggio' if count == 1 else 'massaggi'}" + (f" · {length}" if length else "")
+        today = dt_util.now().date()
+        when = "oggi" if day == today else "domani" if day == today + timedelta(days=1) else "giorno"
+        template = str(settings.get("op_day_message") or "").strip() or DEFAULT_OP_DAY_MESSAGE
+        first = str(operator.get("name") or "").split()
+        return (
+            template.replace("{nome}", first[0] if first else "")
+            .replace("{quando}", when)
+            .replace("{data}", _day_words(day.isoformat()))
+            .replace("{elenco}", "\n".join(lines))
+            .replace("{totale}", total)
+        )
+
+    def operator_day_preview(self, day: date | None = None) -> list[dict[str, Any]]:
+        """Who gets what for a day: every active operator, her count and message."""
+        day = day or self.operator_day_target()
+        skip = set(self._data[KEY_SETTINGS].get("op_day_skip") or [])
+        out = []
+        for operator in self.operators:
+            if operator.get("active") is False:
+                continue
+            items = self._operator_day_items(operator["id"], day)
+            out.append({
+                "operator_id": operator["id"], "name": operator.get("name") or "",
+                "count": len(items), "skip": operator["id"] in skip,
+                "channels": [c for c, _ in messaging.report_channels_for_operator(
+                    self.hass, operator, self._data[KEY_SETTINGS])],
+                "message": self.format_operator_day(operator, day, items) if items else "",
+            })
+        return out
+
+    async def async_send_operator_day(
+        self, day: date | None = None, *, test_phone: str = "", operator_id: str = ""
+    ) -> dict[str, Any]:
+        """Send each operator her massages of the day; a test goes to one phone."""
+        settings = self._data[KEY_SETTINGS]
+        day = day or self.operator_day_target()
+        entry_id = settings.get("telegram_config_entry_id")
+        results = []
+        for entry in self.operator_day_preview(day):
+            if not entry["count"] or (operator_id and entry["operator_id"] != operator_id):
+                continue
+            if test_phone:
+                chat_id = messaging.whatsapp_chat_id(test_phone)
+                result = await messaging.async_send_whatsapp(
+                    self.hass, chat_id, f"[PROVA per {entry['name']}]\n{entry['message']}", waha=self.waha)
+                results.append({**result, "operator_id": entry["operator_id"], "name": entry["name"]})
+                break
+            if entry["skip"]:
+                continue
+            operator = self._operator(entry["operator_id"]) or {}
+            for channel, chat_id in messaging.report_channels_for_operator(self.hass, operator, settings):
+                if channel == "whatsapp":
+                    result = await messaging.async_send_whatsapp(self.hass, chat_id, entry["message"], waha=self.waha)
+                else:
+                    result = await messaging.async_send_telegram(self.hass, entry_id, chat_id, entry["message"])
+                results.append({**result, "operator_id": entry["operator_id"], "name": entry["name"]})
+        return {
+            "day": day.isoformat(),
+            "sent": sum(1 for r in results if r.get("sent")),
+            "failed": sum(1 for r in results if not r.get("sent")),
+            "results": results,
+        }
+
+    async def async_operator_day_tick(self) -> dict[str, Any]:
+        """Send the operators' day once a day at ``op_day_time``.
+
+        The day is stamped before sending, so a restart never sends it twice;
+        a missed minute is caught up later the same day.
+        """
+        settings = self._data[KEY_SETTINGS]
+        if not settings.get("op_day_enabled"):
+            return {"sent": False, "reason": "promemoria spento"}
+        now_local = dt_util.now()
+        at = _norm_clock(settings.get("op_day_time")) or "08:00"
+        if now_local.strftime("%H:%M") < at:
+            return {"sent": False, "reason": f"in attesa delle {at}"}
+        stamp = now_local.date().isoformat()
+        if settings.get("op_day_last") == stamp:
+            return {"sent": False, "reason": "già inviato oggi"}
+        await self._async_stamp_setting("op_day_last", stamp)
+        return {"sent": True, **await self.async_send_operator_day(self.operator_day_target(now_local))}
 
     async def async_monthly_report_tick(self) -> dict[str, Any]:
         """Send last month's report once, on the 1st at ``report_time``.

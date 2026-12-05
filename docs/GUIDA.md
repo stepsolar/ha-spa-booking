@@ -979,6 +979,25 @@ stato avvisato. Cambiare solo note o pagamenti non conta come modifica.
 
 ![Avvisare l'ospite della modifica](anteprime/123-modifica-ospite.png)
 
+
+**Massaggi del giorno alle operatrici** (3.26): in Notifiche › Operatrici,
+gruppo *Programma del giorno*. All'ora scelta (una per tutte) ogni
+operatrice riceve su WhatsApp (o Telegram) l'elenco dei **suoi** massaggi,
+in ordine di orario: ora, trattamento, nome dell'ospite, chi lavora con lei
+nei massaggi di coppia e, se vuoi, le note. Chi quel giorno non ha massaggi
+non riceve niente.
+
+- **Quando**: il giorno stesso (i massaggi di oggi) o la sera prima (quelli
+  di domani); **Alle ore**: l'ora che vuoi.
+- Le spunte di **Chi lo riceve** escludono un'operatrice; **Invia adesso a
+  tutte** lo manda subito (per esempio dopo un cambio dell'ultimo
+  momento), **Prova con dati veri** manda al numero di prova il programma
+  vero della prima operatrice con massaggi.
+- Parte una volta al giorno, anche dopo un riavvio; le modifiche fatte dopo
+  arrivano con gli avvisi di sempre.
+
+![Massaggi del giorno](anteprime/164-massaggi-del-giorno.png)
+
 ### Minimo ingressi alla SPA (Notifiche › Ingressi SPA)
 
 Se in un giorno entrano meno persone del minimo (es. meno di 3), il numero di

@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_LOYALTY_THRESHOLD,
     DEFAULT_LOYALTY_REWARD,
     DEFAULT_LOYALTY_MESSAGE,
+    DEFAULT_OP_DAY_MESSAGE,
     DEFAULT_VOUCHER_POINTS_MESSAGE,
     DEFAULT_PARTNER_REWARD_MESSAGE,
     DEFAULT_PARTNER_REWARD_POINTS,
@@ -1275,6 +1276,15 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         "loyalty_reward": _norm_count(raw.get("loyalty_reward"), 1, 100_000, DEFAULT_LOYALTY_REWARD),
         "loyalty_auto": bool(raw.get("loyalty_auto", True)),
         "loyalty_message": str(raw.get("loyalty_message") or DEFAULT_LOYALTY_MESSAGE),
+        # 3.26.0: each operator's massages of the day, at one time for all.
+        "op_day_enabled": bool(raw.get("op_day_enabled", False)),
+        "op_day_when": "eve" if raw.get("op_day_when") == "eve" else "same",
+        "op_day_time": _norm_clock(raw.get("op_day_time")) or "08:00",
+        "op_day_notes": bool(raw.get("op_day_notes", True)),
+        "op_day_spa": bool(raw.get("op_day_spa", False)),
+        "op_day_message": str(raw.get("op_day_message") or DEFAULT_OP_DAY_MESSAGE),
+        "op_day_skip": [str(x) for x in (raw.get("op_day_skip") or []) if x],
+        "op_day_last": str(raw.get("op_day_last") or ""),
         "voucher_points_message": str(raw.get("voucher_points_message") or DEFAULT_VOUCHER_POINTS_MESSAGE),
         "promo_voucher_auto": bool(
             raw.get("promo_voucher_auto", DEFAULT_PROMO_VOUCHER_AUTO)
