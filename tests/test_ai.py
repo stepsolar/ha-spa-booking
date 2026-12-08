@@ -100,3 +100,31 @@ def test_agenda_shows_takings(bot) -> None:
     day = run(ai.run_tool(bot, "agenda_giorno", {"data": "2026-11-12"}))["appuntamenti"][0]
     assert day["incassi"] == [{"metodo": "card", "metodo_nome": "Carta di credito", "importo": 50.0, "data": "2026-11-12"}]
     assert day["incassato"] == 50.0 and day["da_incassare"] == max(0.0, round(day["totale"] - 50, 2))
+
+
+def test_agreed_price_and_edit(bot) -> None:
+    """3.28.0: an agreed price on a booking, and «modifica_prenotazione» for day/time, price, notes, hotel flag."""
+    bot._data[KEY_SETTINGS]["ai_permissions"] = ["read", "clients", "bookings", "manage"]
+    guest = {"nome": "Luana", "cognome": "Alagna", "telefono": "333 1112223"}
+    booked = run(ai.run_tool(bot, "crea_prenotazione", {"cliente": guest, "ospite_hotel": True, "voci": [
+        {"trattamento_id": SPA, "data": "2026-11-12", "ora": "15:00", "persona": 0, "prezzo": 40},
+        {"trattamento_id": SPA, "data": "2026-11-12", "ora": "15:00", "persona": 1, "prezzo": "40,5"}]}))
+    first = next(a for a in bot.appointments if a["id"] == booked["prenotati"][0]["id"])
+    second = next(a for a in bot.appointments if a["id"] == booked["prenotati"][1]["id"])
+    assert first["price"] == 40.0 and second["price"] == 40.5 and first["guest_type"] == "hotel"
+    assert first["list_price"] is None or first["list_price"] != 40.0
+    with pytest.raises(ValidationError, match="Prezzo non valido"):
+        run(ai.run_tool(bot, "crea_prenotazione", {"cliente": guest, "voci": [
+            {"trattamento_id": SPA, "data": "2026-11-12", "ora": "16:00", "prezzo": "tanto"}]}))
+    changed = run(ai.run_tool(bot, "modifica_prenotazione", {"appuntamento_id": first["id"], "prezzo": 35, "note": "Camera 204"}))
+    after = next(a for a in bot.appointments if a["id"] == first["id"])
+    assert changed["appuntamento"]["prezzo"] == 35.0 and after["notes"] == "Camera 204" and after["guest_type"] == "hotel"
+    assert after["start"] == first["start"]                     # not moved: the fields left out stay
+    moved = run(ai.run_tool(bot, "modifica_prenotazione", {"appuntamento_id": first["id"], "data": "2026-11-13", "ora": "10:00"}))
+    again = next(a for a in bot.appointments if a["id"] == first["id"])
+    assert moved["appuntamento"]["data"] == "2026-11-13" and again["price"] == 35.0 and again["notes"] == "Camera 204"
+    with pytest.raises(ValidationError, match="servono data e ora"):
+        run(ai.run_tool(bot, "modifica_prenotazione", {"appuntamento_id": first["id"], "data": "2026-11-14"}))
+    bot._data[KEY_SETTINGS]["ai_permissions"] = ["read", "clients", "bookings"]
+    with pytest.raises(ValidationError, match="Permesso non concesso"):
+        run(ai.run_tool(bot, "modifica_prenotazione", {"appuntamento_id": first["id"], "prezzo": 1}))

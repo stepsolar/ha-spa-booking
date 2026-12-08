@@ -71,7 +71,8 @@ curl -s https://<home-assistant>/api/spa_booking/ai/call \
 | `cerca_cliente` | Ospiti e agenda | `testo` (telefono o nome) → ospiti e prossimi appuntamenti |
 | `agenda_giorno` | Ospiti e agenda | `data` → appuntamenti del giorno, con `incassi` [{`metodo`, `metodo_nome`, `importo`, `data`}], `totale`, `incassato`, `da_incassare` |
 | `crea_richiesta` | Richieste | `nome`, `cognome`, `telefono`, `email`, `data`, `persone`, `voci` [{`trattamento_id`, `ora`, `persona`, `pacchetto`}], `note` → codice della richiesta (la conferma la reception) |
-| `crea_prenotazione` | Prenotazioni | `cliente` {`nome`, `cognome`, `telefono`, `email`}, `voci` [{`trattamento_id`, `data`, `ora`, `persona`, `pacchetto`}], `in_attesa`, `note` → appuntamenti inseriti |
+| `crea_prenotazione` | Prenotazioni | `cliente` {`nome`, `cognome`, `telefono`, `email`}, `voci` [{`trattamento_id`, `data`, `ora`, `persona`, `pacchetto`, `prezzo`}], `in_attesa`, `ospite_hotel`, `note` → appuntamenti inseriti (`prezzo`: prezzo concordato della voce, 3.28.0) |
+| `modifica_prenotazione` | Spostare e annullare | `appuntamento_id`, `data` e `ora`, `prezzo`, `note`, `ospite_hotel`, `avvisa_ospite` (di base no) → appuntamento cambiato; i campi non scritti restano (3.28.0) |
 | `sposta_prenotazione` | Spostare e annullare | `appuntamento_id`, `data`, `ora`, `avvisa_ospite` |
 | `annulla_prenotazione` | Spostare e annullare | `appuntamento_id`, `motivo`, `tutto_il_gruppo`, `avvisa_ospite` |
 

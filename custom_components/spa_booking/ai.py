@@ -334,12 +334,50 @@ async def _crea_prenotazione(c: SpaBookingCoordinator, args: dict[str, Any]) -> 
             entry["package_group"] = str(voce.get("gruppo_pacchetto") or voce["pacchetto"])[:40]
         if args.get("note"):
             entry["notes"] = str(args["note"])[:500]
-        row = rows.setdefault(treatment["id"], {"treatment_id": treatment["id"], "pending": pending, "entries": []})
+        if voce.get("prezzo") is not None:  # 3.28.0: the price agreed with the guest (the list price stays)
+            entry["price"] = _price(voce.get("prezzo"))
+        row = rows.setdefault(treatment["id"], {"treatment_id": treatment["id"], "pending": pending, "entries": [],
+                                                "guest_type": "hotel" if args.get("ospite_hotel") else "external"})
         row["entries"].append(entry)
     result = await c.async_create_bookings(list(rows.values()))
     booked = [_appointment_view(c, a) for a in result.get("appointments") or []]
     return {"prenotati": booked, "in_attesa": pending,
             "nota": "Prenotazione inserita." + (" Resta da confermare dalla reception." if pending else "")}
+
+
+def _price(value: Any) -> float:
+    try:
+        price = round(float(str(value).replace(",", ".")), 2)
+    except (TypeError, ValueError) as err:
+        raise ValidationError(f"Prezzo non valido: {value}") from err
+    if price < 0:
+        raise ValidationError("Il prezzo non può essere negativo")
+    return price
+
+
+async def _modifica(c: SpaBookingCoordinator, args: dict[str, Any]) -> dict[str, Any]:
+    """3.28.0: change day/time, agreed price, notes or the hotel flag of one appointment (same checks as the desk)."""
+    appointment_id = str(args.get("appuntamento_id") or "")
+    start = None
+    if args.get("data") or args.get("ora"):
+        if not (args.get("data") and args.get("ora")):
+            raise ValidationError("Per spostare servono data e ora")
+        day = _day(args.get("data"))
+        hour, minute = (int(part) for part in _clock(args.get("ora")).split(":"))
+        start = dt_util.start_of_local_day(day) + timedelta(hours=hour, minutes=minute)
+    price = _price(args["prezzo"]) if args.get("prezzo") is not None else None
+    guest_type = None if args.get("ospite_hotel") is None else ("hotel" if args.get("ospite_hotel") else "external")
+    before = next((a for a in c.appointments if a["id"] == appointment_id), None)
+    old_start = (before or {}).get("start")
+    await c.async_update_appointment(appointment_id, start=start, price=price, notes=str(args.get("note") or "")[:500],
+                                     guest_type=guest_type)
+    appointment = next(a for a in c.appointments if a["id"] == appointment_id)
+    if args.get("avvisa_ospite") and start is not None and str(appointment.get("start")) != str(old_start):
+        try:
+            await c.async_send_guest_summary(appointment_ids=[appointment_id], kind="change")
+        except SpaBookingError as err:
+            _LOGGER.info("Modifica senza messaggio: %s", err)
+    return {"appuntamento": _appointment_view(c, appointment)}
 
 
 async def _annulla(c: SpaBookingCoordinator, args: dict[str, Any]) -> dict[str, Any]:
@@ -378,6 +416,7 @@ _VOCI = {"type": "array", "items": {"type": "object", "properties": {
     "trattamento_id": _S, "data": _D, "ora": _T,
     "persona": {"type": "integer", "description": "0 per la prima persona del gruppo, 1 per la seconda…"},
     "pacchetto": {"type": "string", "description": "Chiave del pacchetto (da «listino»), se la voce ne fa parte"},
+    "prezzo": {"type": "number", "description": "Prezzo concordato per questa voce in euro (facoltativo: senza, quello del listino)"},
 }, "required": ["trattamento_id", "ora"]}}
 
 #: name: (permission, handler, description, input schema)
@@ -403,12 +442,22 @@ TOOLS: dict[str, tuple[str, Any, str, dict[str, Any]]] = {
                           "Inserisce una prenotazione in agenda (una voce per persona e trattamento). Controlla prima «disponibilita». "
                           "Per un pacchetto metti la sua chiave in ogni voce. in_attesa=true la lascia da confermare.",
                           {"type": "object", "properties": {"cliente": {"type": "object", "properties": _GUEST, "required": ["nome", "telefono"]},
-                                                            "voci": _VOCI, "in_attesa": {"type": "boolean"}, "note": _S},
+                                                            "voci": _VOCI, "in_attesa": {"type": "boolean"}, "note": _S,
+                                                            "ospite_hotel": {"type": "boolean", "description": "true: ospite dell'hotel"}},
                            "required": ["cliente", "voci"]}),
     "annulla_prenotazione": ("manage", _annulla, "Annulla un appuntamento (id da «cerca_cliente» o «agenda_giorno»), di base avvisando l'ospite.",
                              {"type": "object", "properties": {"appuntamento_id": _S, "motivo": _S, "tutto_il_gruppo": {"type": "boolean"},
                                                                "avvisa_ospite": {"type": "boolean", "default": True}},
                               "required": ["appuntamento_id"]}),
+    "modifica_prenotazione": ("manage", _modifica,
+                              "Cambia un appuntamento (id da «cerca_cliente» o «agenda_giorno»): data e ora, prezzo concordato, note, "
+                              "ospite dell'hotel. Stessi controlli della reception; i campi non scritti restano come sono. "
+                              "Di base non avvisa l'ospite.",
+                              {"type": "object", "properties": {"appuntamento_id": _S, "data": _D, "ora": _T,
+                                                                "prezzo": {"type": "number"}, "note": _S,
+                                                                "ospite_hotel": {"type": "boolean"},
+                                                                "avvisa_ospite": {"type": "boolean", "default": False}},
+                               "required": ["appuntamento_id"]}),
     "sposta_prenotazione": ("manage", _sposta, "Sposta un appuntamento a un altro giorno/ora (stessi controlli della reception) e avvisa l'ospite.",
                             {"type": "object", "properties": {"appuntamento_id": _S, "data": _D, "ora": _T,
                                                               "avvisa_ospite": {"type": "boolean", "default": True}},

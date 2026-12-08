@@ -117,6 +117,15 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.28.0** — (serve il riavvio di Home Assistant)
+  - **Assistente IA**: `crea_prenotazione` accetta il **prezzo concordato**
+    di ogni voce (`prezzo`, il listino resta) e `ospite_hotel` per segnare
+    l'ospite dell'hotel. Nuovo strumento **`modifica_prenotazione`**
+    (permesso *Spostare e annullare*): cambia data e ora, prezzo concordato,
+    note e ospite dell'hotel di un appuntamento, con gli stessi controlli
+    della reception; i campi non scritti restano come sono e di base non
+    avvisa l'ospite. Serve a Gestione Hotel per i servizi spa prenotati con
+    la camera (prezzi e sconti, modifiche).
 - **v3.27.0** — (serve il riavvio di Home Assistant)
   - **Due Spa Booking collegati**: in Configurazione › Impostazioni ›
     **Collegamento** si collegano due Spa Booking su server diversi (Home
