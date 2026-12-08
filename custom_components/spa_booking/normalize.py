@@ -2030,6 +2030,9 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         **({"extras_included": True} if raw.get("package_key") and raw.get("extras_included", True) else {}),
         # What changed, when and by whom: only the administrator sees it.
         "history": [dict(item) for item in raw.get("history") or [] if isinstance(item, dict)][-100:],
+        # 3.27.0: same operator, same hour, one booking from each linked
+        # Spa Booking: kept until the desk marks it solved.
+        **({"sync_conflict": str(raw.get("sync_conflict"))[:300]} if raw.get("sync_conflict") else {}),
     }
 
 

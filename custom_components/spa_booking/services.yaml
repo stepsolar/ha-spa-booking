@@ -2937,3 +2937,40 @@ partner_poster_preview:
       name: ID partner
       selector:
         text:
+
+sync:
+  name: Collegamento con un altro Spa Booking
+  description: >-
+    Due Spa Booking su server diversi sempre allineati (3.27.0): status, new_key
+    (chiave per farsi collegare, mostrata una volta), revoke_key, connect (url,
+    key, mode merge/push/pull, sender_here), disconnect, now (sincronizza
+    subito), sender (chi invia i messaggi automatici), resolve (conflitto
+    risolto).
+  fields:
+    action:
+      name: Azione
+      required: true
+      selector:
+        select:
+          options: ["status", "new_key", "revoke_key", "connect", "disconnect", "now", "sender", "resolve"]
+    url:
+      name: Indirizzo dell'altro Spa Booking
+      selector:
+        text:
+    key:
+      name: Chiave dell'altro Spa Booking
+      selector:
+        text:
+    mode:
+      name: Primo collegamento
+      selector:
+        select:
+          options: ["merge", "push", "pull"]
+    sender_here:
+      name: I messaggi automatici partono da qui
+      selector:
+        boolean:
+    appointment_id:
+      name: Appuntamento
+      selector:
+        text:

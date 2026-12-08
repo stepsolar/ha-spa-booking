@@ -106,6 +106,18 @@ class SpaBookingScheduler:
         results: dict[str, Any] = {}
         coordinator = self._coordinator
 
+        # 3.27.0: linked to another Spa Booking, only the side chosen in the
+        # link sends the automatic messages; this one keeps its own shop and
+        # backup only, so a guest never gets a reminder twice.
+        engine = getattr(coordinator, "sync", None)
+        if engine is not None and not engine.is_sender():
+            results["messages"] = "inviati dall'altro Spa Booking"
+            if not force and now_local.minute % SCHEDULER_INTERVAL_MIN:
+                return results
+            await self._job(results, "wp_shop", coordinator.async_wp_tick)
+            await self._job(results, "gdrive_backup", coordinator.async_gdrive_tick)
+            return results
+
         # The daily promo checks its own time and day; it is cheap to ask.
         await self._job(results, "promo", coordinator.async_scheduled_promo)
         # The partner campaigns too (2.5.0).
