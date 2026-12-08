@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.26.0";
+const CARD_VERSION = "3.27.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -6128,6 +6128,14 @@ class SpaBookingCard extends HTMLElement {
               this._chatUnread(chat) && pick[0] !== id ? el("span", { class: "chat-dot" }) : null))) : null,
           this._chatPanel(pick[2])));
       }
+    }
+    // 3.27.0: a clash with a booking made on the linked Spa Booking.
+    if (appointment.sync_conflict) {
+      add(sheet, section("Conflitto con l'altro Spa Booking",
+        el("div", { class: "hint warn" }, appointment.sync_conflict),
+        this._userLevel() === "admin" ? el("button", { class: "btn small", disabled: this._busy, on: { click: async () => {
+          try { const r = await this._call("sync", { action: "resolve", appointment_id: appointment.id }); if (r && r.status) this._syncStatus = r.status; } catch (error) { /* shown */ }
+        } } }, el("ha-icon", { icon: "mdi:check" }), "Segna risolto") : null));
     }
     add(
       sheet,
@@ -15379,9 +15387,9 @@ class SpaBookingCard extends HTMLElement {
     const wrap = el("div", { class: "stack nt" });
     wrap.appendChild(this._sectionHead("mdi:cog-outline", "Impostazioni", "Aspetto della card, dati di fatturazione, sito web, intelligenza artificiale, dati e backup."));
     wrap.appendChild(el("div", { class: "nt-tabs", role: "tablist" },
-      [["generale", "mdi:palette-outline", "Generale"], ["fatturazione", "mdi:receipt-text-outline", "Dati fatturazione"], ["sito", "mdi:web", "Sito web"], ["menu", "mdi:menu", "Menu"], ["ia", "mdi:robot-outline", "Intelligenza artificiale"], ["dati", "mdi:database-outline", "Dati e backup"]]
-        // 3.21.0: the AI keys stay with the administrators.
-        .filter(([id]) => id !== "ia" || this._userLevel() === "admin")
+      [["generale", "mdi:palette-outline", "Generale"], ["fatturazione", "mdi:receipt-text-outline", "Dati fatturazione"], ["sito", "mdi:web", "Sito web"], ["menu", "mdi:menu", "Menu"], ["ia", "mdi:robot-outline", "Intelligenza artificiale"], ["collegamento", "mdi:sync", "Collegamento"], ["dati", "mdi:database-outline", "Dati e backup"]]
+        // 3.21.0: the AI keys stay with the administrators; 3.27.0: the link too.
+        .filter(([id]) => !["ia", "collegamento"].includes(id) || this._userLevel() === "admin")
         .map(([id, icon, label]) => el("button", {
           class: `nt-tab${tab === id ? " on" : ""}`, role: "tab", "aria-selected": tab === id ? "true" : "false",
           on: { click: () => { this._setTab = id; this._render(); } },
@@ -15390,6 +15398,7 @@ class SpaBookingCard extends HTMLElement {
     if (tab === "fatturazione") wrap.appendChild(this._settingsBilling(draft, changed));
     if (tab === "sito") wrap.appendChild(this._settingsWeb(draft, changed));
     if (tab === "ia" && this._userLevel() === "admin") wrap.appendChild(this._settingsAi(draft, changed));
+    if (tab === "collegamento" && this._userLevel() === "admin") wrap.appendChild(this._settingsSync());
     if (tab === "dati") wrap.appendChild(this._settingsData());
     if (tab === "menu") wrap.appendChild(this._settingsMenu());
     wrap.appendChild(this._pageSaveBar("set", () => this._saveSettingsPage(), () => { this._setDraft = null; this._render(); }));
@@ -16094,6 +16103,173 @@ class SpaBookingCard extends HTMLElement {
         el("b", {}, entry.tool),
         el("span", { class: "dim small grow", title: `${entry.args}\n→ ${entry.result}` }, entry.ok ? entry.result : `⚠️ ${entry.result}`))))
         : el("div", { class: "empty" }, "Ancora nessuna chiamata.")));
+    return box;
+  }
+
+  /**
+   * Impostazioni › Collegamento (3.27.0): two Spa Booking on different
+   * servers kept in step. One side creates the key, the other writes its
+   * address and the key; from then on bookings, changes, clients, vouchers,
+   * the price list and the shared settings go both ways.
+   */
+  _settingsSync() {
+    const box = el("div", { class: "stack ai-set sync-set" });
+    const st = this._syncStatus;
+    if (st === undefined) {
+      if (!this._syncLoading) {
+        this._syncLoading = true;
+        this._service("sync", { action: "status" })
+          .then((r) => { this._syncStatus = r.status || null; })
+          .catch(() => { this._syncStatus = null; })
+          .finally(() => { this._syncLoading = false; this._render(); });
+      }
+      box.appendChild(el("div", { class: "dim" }, "Carico lo stato del collegamento…"));
+      return box;
+    }
+    if (st === null) {
+      box.appendChild(el("div", { class: "hint warn" }, "Il collegamento non è disponibile: riavvia Spa Booking dopo l'aggiornamento."));
+      return box;
+    }
+    const run = async (data, ok) => {
+      try {
+        const r = await this._call("sync", data);
+        if (r && r.status) this._syncStatus = r.status;
+        if (r && r.key) this._syncNewKey = r.key;
+        if (r && r.ok === false && r.error) this._message = { kind: "error", text: r.error };
+        else if (ok) this._message = { kind: "ok", text: ok };
+        this._render();
+        return r;
+      } catch (error) { return null; }
+    };
+    const when = (iso) => {
+      if (!iso) return "mai";
+      const d = new Date(iso);
+      return isNaN(d) ? iso : d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    };
+    const section = (icon, title, text, ...children) => el("div", { class: "cfg-box ai-box" },
+      el("div", { class: "ai-head" }, el("ha-icon", { icon }), el("div", {}, el("b", {}, title), text ? el("div", { class: "dim small" }, text) : null)),
+      ...children);
+
+    // State, at the top.
+    const ok = st.active && st.linked && !st.last_error;
+    const dot = !st.active ? "off" : (st.last_error ? "err" : (st.linked ? "on" : "wait"));
+    const stateText = !st.active ? "Non collegato"
+      : st.last_error ? `Non raggiungibile: ${st.last_error}`
+      : st.linked ? "Collegato e sincronizzato" : "In attesa che l'altro Spa Booking si colleghi";
+    box.appendChild(el("div", { class: `sync-state ${dot}` },
+      el("span", { class: "sync-dot" }),
+      el("div", { class: "sync-state-text" },
+        el("b", {}, stateText),
+        st.active ? el("span", { class: "dim small" },
+          `Ultima sincronizzazione: ${when(st.last_ok)}`
+          + (st.connects ? ` · da inviare: ${st.pending}` : "")
+          + (st.last_ok ? ` · ultimo giro: ${st.last_out} inviati, ${st.last_in} ricevuti` : "")) : null),
+      st.connects ? el("button", { class: "btn", disabled: this._busy, on: { click: () => run({ action: "now" }, "Sincronizzato.") } },
+        el("ha-icon", { icon: "mdi:sync" }), "Sincronizza ora") : null));
+
+    // Conflicts.
+    const conflicts = st.conflicts || [];
+    if (conflicts.length) {
+      box.appendChild(section("mdi:alert-outline", `Conflitti da risolvere (${conflicts.length})`,
+        "Due prenotazioni della stessa operatrice alla stessa ora, una per parte. Sono tenute tutte e due: sposta o annulla quella sbagliata, poi segna risolto.",
+        el("div", { class: "sync-conflicts" }, conflicts.map((c) => el("div", { class: "sync-conflict" },
+          el("div", {},
+            el("b", {}, `${c.code || ""} · ${(c.start_local || "").slice(8, 10)}/${(c.start_local || "").slice(5, 7)} ${(c.start_local || "").slice(11, 16)}`),
+            el("div", { class: "small" }, [c.client, c.treatment, c.operator].filter(Boolean).join(" · ")),
+            el("div", { class: "dim small" }, c.note)),
+          el("button", { class: "btn small", disabled: this._busy, on: { click: () => run({ action: "resolve", appointment_id: c.id }, "Conflitto risolto.") } },
+            el("ha-icon", { icon: "mdi:check" }), "Risolto"))))));
+    }
+
+    // 1. Connect to the other one.
+    const draft = this._syncDraft || (this._syncDraft = { url: "", key: "", mode: "merge", sender_here: false });
+    if (st.connects) {
+      box.appendChild(section("mdi:lan-connect", "Collegato a un altro Spa Booking", "Questo Spa Booking chiama l'altro ogni 15 secondi e subito dopo ogni modifica.",
+        el("div", { class: "row" },
+          el("code", { class: "sync-url" }, st.peer_url),
+          el("span", { class: "spacer" }),
+          el("button", { class: "btn ghost", disabled: this._busy, on: { click: async () => {
+            if (!window.confirm("Scollegare? I dati restano su tutti e due, ma da ora ognuno va per conto suo.")) return;
+            await run({ action: "disconnect" }, "Collegamento tolto.");
+          } } }, el("ha-icon", { icon: "mdi:lan-disconnect" }), "Scollega"))));
+    } else {
+      const modes = [
+        ["merge", "Unisci i dati", "Tiene tutto quello che c'è da una parte e dall'altra. Adatto se uno dei due è stato creato copiando l'altro."],
+        ["push", "Copia da qui all'altro", "L'altro Spa Booking diventa uguale a questo: i suoi dati attuali vengono sostituiti."],
+        ["pull", "Copia dall'altro a qui", "Questo Spa Booking diventa uguale all'altro: i dati attuali di qui vengono sostituiti."],
+      ];
+      box.appendChild(section("mdi:lan-connect", "Collega un altro Spa Booking",
+        "Scrivi l'indirizzo dell'altro Spa Booking e la chiave creata lì (Impostazioni › Collegamento › Chiave). Basta collegarlo da una parte sola: va fatto da quella che raggiunge l'altra.",
+        el("label", { class: "field" }, el("span", {}, "Indirizzo dell'altro Spa Booking"),
+          el("input", { class: "input", type: "url", value: draft.url, placeholder: "es. https://hailmarchese.it oppure http://192.168.1.20:8091",
+            on: { input: (e) => { draft.url = e.target.value; } } })),
+        el("label", { class: "field" }, el("span", {}, "Chiave dell'altro Spa Booking"),
+          el("input", { class: "input", type: "password", value: draft.key, placeholder: "sbsync_…", autocomplete: "off",
+            on: { input: (e) => { draft.key = e.target.value; } } })),
+        el("div", { class: "field" }, el("span", {}, "La prima volta"),
+          el("div", { class: "sync-modes" }, modes.map(([id, title, text]) => el("label", { class: `sync-mode${draft.mode === id ? " on" : ""}` },
+            el("input", { type: "radio", name: "sync-mode", checked: draft.mode === id, on: { change: () => { draft.mode = id; this._render(); } } }),
+            el("span", {}, el("b", {}, title), el("span", { class: "dim small" }, text)))))),
+        el("label", { class: "pg-switch-row lp-switch" },
+          el("input", { type: "checkbox", checked: !!draft.sender_here, on: { change: (e) => { draft.sender_here = e.target.checked; } } }),
+          el("span", {}, el("b", {}, "I messaggi automatici partono da qui"),
+            el("span", { class: "dim small" }, "Spento: promemoria, richieste di recensione, massaggi del giorno alle operatrici… li manda l'altro Spa Booking."))),
+        el("div", { class: "row" }, el("span", { class: "spacer" }),
+          el("button", { class: "btn primary", disabled: this._busy, on: { click: async () => {
+            if (!draft.url.trim() || !draft.key.trim()) { this._message = { kind: "error", text: "Scrivi l'indirizzo e incolla la chiave." }; this._render(); return; }
+            if (draft.mode !== "merge" && !window.confirm(draft.mode === "push"
+              ? "I dati dell'altro Spa Booking saranno sostituiti con quelli di qui. Continuare?"
+              : "I dati di questo Spa Booking saranno sostituiti con quelli dell'altro. Continuare?")) return;
+            const r = await run({ action: "connect", url: draft.url.trim(), key: draft.key.trim(), mode: draft.mode, sender_here: !!draft.sender_here });
+            if (r && r.ok !== false) { this._syncDraft = null; this._message = { kind: "ok", text: `Collegato: ${r.sent || 0} inviati, ${r.received || 0} ricevuti.` }; this._render(); }
+          } } }, el("ha-icon", { icon: "mdi:link-variant" }), "Collega"))));
+    }
+
+    // 2. This side's key, for the other to connect here.
+    const fresh = this._syncNewKey;
+    const here = (typeof window !== "undefined" && window.location && /^https?:/.test(window.location.origin)) ? window.location.origin : "";
+    if (!st.connects) {
+      box.appendChild(section("mdi:key-variant", "Chiave di questo Spa Booking",
+        "Per farsi collegare dall'altro: crea la chiave e incollala lì, con l'indirizzo di questo Spa Booking. Si vede una volta sola.",
+        fresh ? el("div", { class: "ai-key" },
+          el("code", {}, fresh),
+          el("button", { class: "btn primary", on: { click: async () => {
+            try { await navigator.clipboard.writeText(fresh); this._message = { kind: "ok", text: "Chiave copiata." }; } catch (error) { this._message = { kind: "ok", text: fresh }; }
+            this._render();
+          } } }, el("ha-icon", { icon: "mdi:content-copy" }), "Copia"),
+          el("div", { class: "hint warn" }, "Copiala ora: chiusa questa pagina non si vede più.")) : null,
+        here ? el("div", { class: "dim small" }, "Indirizzo di questo Spa Booking: ", el("code", {}, here)) : null,
+        el("div", { class: "row" },
+          el("span", { class: "dim" }, st.listens
+            ? `Chiave attiva (finisce con …${st.key_hint})${st.key_created ? ` · creata il ${new Date(st.key_created).toLocaleDateString("it-IT")}` : ""}`
+            : "Nessuna chiave: nessuno può collegarsi qui."),
+          el("span", { class: "spacer" }),
+          st.listens ? el("button", { class: "btn ghost", disabled: this._busy, on: { click: async () => {
+            if (!window.confirm("Revocare la chiave? L'altro Spa Booking smette subito di sincronizzarsi.")) return;
+            this._syncNewKey = "";
+            await run({ action: "revoke_key" }, "Chiave revocata.");
+          } } }, "Revoca") : null,
+          el("button", { class: "btn", disabled: this._busy, on: { click: async () => {
+            if (st.listens && !window.confirm("Creare una nuova chiave? Quella di adesso smette di funzionare.")) return;
+            await run({ action: "new_key" });
+          } } }, el("ha-icon", { icon: "mdi:key-plus" }), st.listens ? "Nuova chiave" : "Crea la chiave"))));
+    }
+
+    // 3. Who sends the automatic messages.
+    if (st.active) {
+      const choice = (here) => el("label", { class: `sync-mode${st.sender_here === here ? " on" : ""}` },
+        el("input", { type: "radio", name: "sync-sender", checked: st.sender_here === here, disabled: this._busy,
+          on: { change: () => run({ action: "sender", sender_here: here }, "Scelta salvata.") } }),
+        el("span", {}, el("b", {}, here ? "Questo Spa Booking" : "L'altro Spa Booking"),
+          el("span", { class: "dim small" }, here ? "Qui partono i messaggi automatici; l'altro non li manda." : "Qui non partono messaggi automatici: li manda l'altro.")));
+      box.appendChild(section("mdi:message-badge-outline", "Messaggi automatici",
+        "Promemoria, richieste di recensione, voucher fedeltà, promo, massaggi del giorno alle operatrici, report: partono da un solo Spa Booking, così l'ospite non li riceve due volte. I messaggi mandati a mano partono da dove si preme il tasto.",
+        el("div", { class: "sync-modes" }, choice(true), choice(false))));
+    }
+
+    // 4. What goes across.
+    box.appendChild(section("mdi:information-outline", "Cosa si sincronizza",
+      "Appuntamenti e richieste (nuovi, modifiche, spostamenti, annullamenti, pagamenti), clienti e punti, voucher e voucher fedeltà, chiusure e blocchi, categorie, trattamenti, pacchetti, accessori, operatrici, partner e tutte le impostazioni comuni. Restano di ognuno: utenti e menu, chiavi e password, i collegamenti WhatsApp, email, Google, Telegram e shop, il modulo del sito. Se le due parti cambiano la stessa cosa, vince l'ultima modifica. Se un server è spento, al ritorno recupera tutto."));
     return box;
   }
 
@@ -26166,6 +26342,21 @@ class SpaBookingCard extends HTMLElement {
       .ai-key { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
       .ai-key code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 10px; background: var(--secondary-background-color, #f4f6f8); font-size: 13px; }
       .ai-key .hint { width: 100%; }
+      .sync-state { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--divider-color, #e0e0e0); background: var(--card-background-color, #fff); flex-wrap: wrap; }
+      .sync-state-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 180px; }
+      .sync-dot { width: 12px; height: 12px; border-radius: 50%; background: #9aa0a6; flex: none; }
+      .sync-state.on .sync-dot { background: #2e9d57; box-shadow: 0 0 0 4px rgba(46, 157, 87, .15); }
+      .sync-state.wait .sync-dot { background: #e0a106; }
+      .sync-state.err .sync-dot { background: #d93025; }
+      .sync-state.err { border-color: rgba(217, 48, 37, .4); }
+      .sync-modes { display: flex; flex-direction: column; gap: 8px; }
+      .sync-mode { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--divider-color, #e0e0e0); border-radius: 10px; cursor: pointer; }
+      .sync-mode.on { border-color: var(--sb-accent, #0b84a5); background: color-mix(in srgb, var(--sb-accent, #0b84a5) 7%, transparent); }
+      .sync-mode > span { display: flex; flex-direction: column; gap: 2px; }
+      .sync-mode input { margin-top: 3px; }
+      .sync-url { overflow-wrap: anywhere; padding: 6px 10px; border-radius: 8px; background: var(--secondary-background-color, #f4f6f8); }
+      .sync-conflicts { display: flex; flex-direction: column; gap: 8px; }
+      .sync-conflict { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: rgba(224, 161, 6, .1); border: 1px solid rgba(224, 161, 6, .35); }
       .ai-perms { display: flex; flex-direction: column; gap: 10px; }
       .ai-url { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--divider-color, #eceff1); }
       .ai-url .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -230,6 +230,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Timed jobs (reminders, offers, reports, promo...) run inside the
     # integration: no YAML package is needed any more.
+    # The link with another Spa Booking (3.27.0).
+    from .sync import SpaBookingSyncView, SyncEngine
+
+    engine = SyncEngine(hass, coordinator)
+    await engine.async_load()
+    coordinator.sync = engine
+    entry.async_on_unload(engine.async_start())
+    if not hass.data.get(f"{DOMAIN}_sync_view"):
+        hass.http.register_view(SpaBookingSyncView())
+        hass.data[f"{DOMAIN}_sync_view"] = True
+
     scheduler = SpaBookingScheduler(hass, coordinator)
     coordinator.scheduler = scheduler
     entry.async_on_unload(scheduler.async_start())

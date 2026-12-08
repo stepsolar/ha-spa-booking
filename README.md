@@ -117,6 +117,27 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.27.0** — (serve il riavvio di Home Assistant)
+  - **Due Spa Booking collegati**: in Configurazione › Impostazioni ›
+    **Collegamento** si collegano due Spa Booking su server diversi (Home
+    Assistant e lo Spa Booking di Gestione Hotel, o due qualsiasi). Da una
+    parte si crea la **chiave**, dall'altra si scrivono indirizzo e chiave e
+    si sceglie la prima volta *Unisci i dati*, *Copia da qui all'altro* o
+    *Copia dall'altro a qui*. Poi ognuno manda all'altro ogni modifica:
+    appuntamenti e richieste (nuovi, spostati, annullati, pagati), clienti e
+    punti, voucher, chiusure, listino, pacchetti, operatrici, partner e le
+    impostazioni comuni. Restano di ognuno utenti e menu, chiavi e password e
+    i collegamenti WhatsApp, email, Google, Telegram e shop.
+  - Basta che uno dei due raggiunga l'altro: lo chiama ogni 15 secondi e
+    subito dopo ogni modifica; un server spento recupera tutto al ritorno.
+    Se tutti e due cambiano la stessa cosa vince l'ultima modifica.
+  - **Messaggi automatici** (promemoria, recensioni, voucher fedeltà, promo,
+    massaggi del giorno, report) da **un solo** Spa Booking, scelto nel
+    collegamento: l'ospite non li riceve due volte.
+  - Due prenotazioni della stessa operatrice alla stessa ora, una per parte,
+    restano tutte e due e diventano un **conflitto** (nel Collegamento e nel
+    dettaglio dell'appuntamento) da segnare *Risolto*.
+
 - **v3.26.0** — (serve il riavvio di Home Assistant)
   - **Massaggi del giorno alle operatrici**: in Notifiche › Operatrici, ogni
     operatrice riceve all'ora scelta l'elenco dei suoi massaggi (il giorno

@@ -1173,6 +1173,44 @@ che cambi vale solo per quell'utente e si conferma con **Salva menu**.
   | | |
   |---|---|
   | ![Intelligenza artificiale](anteprime/137-intelligenza-artificiale.png) | ![Indirizzi, prova e chiamate](anteprime/138-ia-indirizzi-prova.png) |
+- **Collegamento** (3.27, solo amministratori): due Spa Booking su server
+  diversi che lavorano come uno solo, per esempio quello di Home Assistant e
+  quello di Gestione Hotel.
+  1. Nello Spa Booking che l'altro può raggiungere (di solito quello con
+     l'indirizzo pubblico, es. `https://hailmarchese.it`) si preme **Crea la
+     chiave** e si copia: si vede una volta sola.
+  2. Nell'altro si scrivono **l'indirizzo** del primo e **la chiave**, si
+     sceglie cosa fare **la prima volta** (*Unisci i dati* se uno è stato
+     creato copiando l'altro; *Copia da qui all'altro* o *Copia dall'altro a
+     qui* per partire da uno solo) e chi manda i **messaggi automatici**,
+     poi **Collega**.
+
+  Da quel momento ogni modifica fatta da una parte arriva all'altra in pochi
+  secondi: appuntamenti e richieste (nuovi, spostati, annullati, pagamenti),
+  clienti e punti, voucher, chiusure e blocchi, categorie, trattamenti,
+  pacchetti, accessori, operatrici, partner e le impostazioni comuni.
+  Restano di ognuno: utenti e menu, chiavi e password, i collegamenti
+  WhatsApp, email, Google, Telegram e shop, il modulo del sito. Se un server
+  è spento, al ritorno recupera tutto; se le due parti cambiano la stessa
+  cosa vince l'ultima modifica.
+
+  **Messaggi automatici**: promemoria, richieste di recensione, voucher
+  fedeltà, promo, massaggi del giorno e report partono da **un solo** Spa
+  Booking (si cambia in qualsiasi momento); i messaggi mandati a mano
+  partono da dove si preme il tasto.
+
+  **Conflitti**: se da una parte e dall'altra si prenota la stessa
+  operatrice alla stessa ora, le due prenotazioni restano e una viene
+  segnata come conflitto, in cima al Collegamento e nel dettaglio
+  dell'appuntamento. Si sposta o si annulla quella sbagliata e si preme
+  **Risolto**. In alto si vedono lo stato (verde collegato, rosso non
+  raggiungibile), l'ultima sincronizzazione e **Sincronizza ora**.
+
+  ![Collegare un altro Spa Booking](anteprime/165-collegamento-collega.png)
+
+  | | |
+  |---|---|
+  | ![Collegamento attivo con un conflitto](anteprime/166-collegamento-attivo.png) | ![La chiave per farsi collegare](anteprime/167-collegamento-chiave.png) |
 - **Dati e backup**: esporta/importa i clienti in CSV, scarica o ripristina
   il backup completo, **backup automatico su Google Drive** ogni giorno
   (restano gli ultimi 3, con *Ripristina*).

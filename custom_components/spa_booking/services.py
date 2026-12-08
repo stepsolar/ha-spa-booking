@@ -173,6 +173,7 @@ SERVICE_SEND_OPERATOR_MESSAGE = "send_operator_message"
 SERVICE_SEND_GUEST_SUMMARY = "send_guest_summary"
 SERVICE_LOW_SPA = "low_spa"
 SERVICE_AI = "ai"
+SERVICE_SYNC = "sync"
 SERVICE_SEND_DEPOSIT_REQUEST = "send_deposit_request"
 SERVICE_SEND_PROMO = "send_promo"
 SERVICE_PROMO_AUTOMATIC = "promo_automatico"
@@ -313,6 +314,7 @@ ALL_SERVICES = (
     SERVICE_SEND_GUEST_SUMMARY,
     SERVICE_LOW_SPA,
     SERVICE_AI,
+    SERVICE_SYNC,
     SERVICE_SEND_DEPOSIT_REQUEST,
     SERVICE_SEND_REMINDERS,
     SERVICE_SEND_REVIEW_REQUESTS,
@@ -2321,6 +2323,50 @@ async def _async_ai(call: ServiceCall) -> ServiceResponse:
     return await coordinator.async_ai_key(revoke=action == "revoke_key")
 
 
+#: The link with another Spa Booking (3.27.0): Impostazioni › Collegamento.
+SYNC_SCHEMA = vol.Schema(
+    {
+        vol.Required("action"): vol.In(
+            ["status", "new_key", "revoke_key", "connect", "disconnect", "now", "sender", "resolve"]
+        ),
+        vol.Optional("url", default=""): cv.string,
+        vol.Optional("key", default=""): cv.string,
+        vol.Optional("mode", default="merge"): vol.In(["merge", "push", "pull"]),
+        vol.Optional("sender_here", default=True): cv.boolean,
+        vol.Optional(ATTR_APPOINTMENT_ID, default=""): cv.string,
+    },
+    extra=vol.PREVENT_EXTRA,
+)
+
+
+async def _async_sync(call: ServiceCall) -> ServiceResponse:
+    """Link, unlink, sync now, who sends the messages, a conflict solved."""
+    coordinator = _coordinator(call)
+    engine = getattr(coordinator, "sync", None)
+    if engine is None:
+        raise ValidationError("Collegamento non disponibile")
+    data = call.data
+    action = data["action"]
+    if action == "new_key":
+        return {"key": engine.new_link_key(), "status": engine.status()}
+    if action == "revoke_key":
+        engine.revoke_key()
+    elif action == "connect":
+        return await engine.async_connect(data["url"], data["key"], data["mode"], data["sender_here"])
+    elif action == "disconnect":
+        engine.disconnect()
+    elif action == "now":
+        result = await engine.async_sync()
+        return {**result, "status": engine.status()}
+    elif action == "sender":
+        engine.set_sender(data["sender_here"])
+        if engine.connects:
+            await engine.async_sync()
+    elif action == "resolve":
+        await engine.async_resolve(data[ATTR_APPOINTMENT_ID])
+    return {"status": engine.status()}
+
+
 async def _async_low_spa(call: ServiceCall) -> ServiceResponse:
     """Few people at the spa on a day: look, propose another day, move (3.17.0)."""
     coordinator = _coordinator(call)
@@ -3660,6 +3706,7 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
         AI_SCHEMA,
         SupportsResponse.ONLY,
     ),
+    SERVICE_SYNC: (_async_sync, SYNC_SCHEMA, SupportsResponse.ONLY),
     SERVICE_LOW_SPA: (
         _async_low_spa,
         LOW_SPA_SCHEMA,
@@ -3922,6 +3969,7 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_SEND_GUEST_SUMMARY: "operator",
     SERVICE_LOW_SPA: "operator",
     SERVICE_AI: "admin",
+    SERVICE_SYNC: "admin",
     SERVICE_SEND_DEPOSIT_REQUEST: "operator",
     SERVICE_SEND_REVIEW_REQUESTS: "operator",
     SERVICE_SEND_REMINDERS: "operator",

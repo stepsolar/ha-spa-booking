@@ -340,6 +340,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wa_bridge: WaBridge | GhBridge | None = None
         #: Who is using each shared reception tablet (in memory only).
         self.pin_sessions = access.PinSessions()
+        #: The link with another Spa Booking (3.27.0), attached at setup.
+        self.sync: Any = None
         super().__init__(
             hass,
             _LOGGER,
@@ -827,6 +829,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         self._sync_treatment_operator_ids()
         self._record_history()
+        # 3.27.0: what changed here, numbered for the linked Spa Booking.
+        engine = getattr(self, "sync", None)
+        if engine is not None:
+            engine.note_local()
         await self._store.async_save(self._data)
         self.async_set_updated_data(self._data)
         self._gift_sync_if_changed()
