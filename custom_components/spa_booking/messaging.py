@@ -185,8 +185,9 @@ def chunk_text(text: str, limit: int) -> list[str]:
     return chunks
 
 
-#: Called with (chat_id, message) after every WhatsApp that went out (2.8.4):
-#: the coordinator keeps it in the chat history the card shows.
+#: Called with (chat_id, message, message_ids) after every WhatsApp that went
+#: out (2.8.4): the coordinator keeps it in the chat history the card shows,
+#: with WhatsApp's ids so it can be deleted for everyone (3.29.0).
 _SENT_LISTENERS: list[Any] = []
 
 
@@ -219,7 +220,7 @@ async def async_send_whatsapp(
         target = to_whatsapp_chat_id(chat_id)
         for callback in list(_SENT_LISTENERS):
             try:
-                callback(target, message)
+                callback(target, message, list(result.get("message_ids") or []))
             except Exception:  # noqa: BLE001 - the history must never break a send
                 _LOGGER.exception("Registrazione messaggio WhatsApp inviato fallita")
     return result
@@ -246,6 +247,8 @@ async def async_deliver_whatsapp(
     parts = chunk_text(message, WHATSAPP_CHUNK)
     sent = 0
     last_error = ""
+    # WhatsApp's id of every part, to delete them later (3.29.0).
+    message_ids: list[str] = []
     for part in parts:
         result = None
         if waha is not None:
@@ -263,6 +266,8 @@ async def async_deliver_whatsapp(
                     "parts": sent,
                     "error": str(err),
                 }
+            if result.get("sent") and result.get("message_id"):
+                message_ids.append(str(result["message_id"]))
             if not result.get("sent"):
                 last_error = str(result.get("error") or "invio non riuscito")
                 _LOGGER.warning(
@@ -295,6 +300,7 @@ async def async_deliver_whatsapp(
         "chat_id": chat_id,
         "sent": sent == len(parts) and sent > 0,
         "parts": sent,
+        "message_ids": message_ids,
         "error": "" if sent == len(parts) else (last_error or "invio non riuscito"),
     }
 

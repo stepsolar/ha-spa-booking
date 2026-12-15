@@ -1974,7 +1974,10 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         # A 5-char booking reference the desk can read out loud or text the
         # guest: short enough to be unique, long enough not to be guessed.
         "code": str(raw.get("code") or "").upper(),
+        # 3.29.0: «Note reception» (riservate, mai inviate) and «Note per
+        # l'operatrice», the ones she receives on WhatsApp.
         "notes": str(raw.get("notes") or ""),
+        "operator_notes": str(raw.get("operator_notes") or "")[:1000],
         "cancel_reason": str(raw.get("cancel_reason") or ""),
         "created_at": str(raw.get("created_at") or dt_util.utcnow().isoformat()),
         "cancelled_at": str(raw.get("cancelled_at") or ""),
@@ -2086,6 +2089,7 @@ def _norm_request(raw: dict[str, Any]) -> dict[str, Any]:
         "people": people,
         "entries": entries,
         "notes": str(raw.get("notes") or ""),
+        "operator_notes": str(raw.get("operator_notes") or "")[:1000],
         # A gift voucher the guest mentioned, or an outside one the desk will
         # check. Old requests carry no key and simply have none.
         "voucher_code": str(raw.get("voucher_code") or "").strip().upper()[:64],

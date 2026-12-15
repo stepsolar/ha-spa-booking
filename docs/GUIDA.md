@@ -286,7 +286,25 @@ destra (sul telefono una barra in basso con il totale).
    «Una scheda cliente per ogni persona» solo per omonimi.
 4. **Prezzo e pagamento**: listino e prezzo applicato per riga, acconto da
    chiedere, incassi.
-5. **Stato e note**: confermata o in attesa.
+5. **Stato e note**: confermata o in attesa, e le due note (3.29):
+   - **Note per l'operatrice** (icona WhatsApp): l'operatrice le riceve su
+     WhatsApp insieme all'appuntamento («Nuovo appuntamento», «Appuntamento
+     assegnato», «Appuntamento modificato», la proposta di turno e i massaggi
+     del giorno). Se dopo si cambia solo questa nota, le arriva di nuovo
+     l'appuntamento come «Appuntamento modificato» con la nota nuova.
+   - **Note reception (riservate)** (lucchetto): restano alla reception, non
+     vengono mai inviate a nessuno e le operatrici collegate alla card non
+     le vedono (un'operatrice che prenota scrive solo la sua nota).
+
+   Le stesse due note ci sono in Nuova richiesta e in Modifica; nella scheda
+   dell'appuntamento compaiono in due riquadri, verde per l'operatrice e
+   giallo per la reception, e nell'agenda con la loro icona. Le note scritte
+   prima della 3.29 sono diventate note reception. Le **Note cliente** (scheda
+   del cliente: allergie, preferenze) continuano ad arrivare all'operatrice.
+
+   ![Le due note](anteprime/168-note-operatrice-reception.png)
+
+   ![Le note nella scheda](anteprime/169-note-dettaglio.png)
 
 ![Pacchetti in Nuovo appuntamento](anteprime/72-pacchetti-nuovo.png)
 
@@ -676,6 +694,22 @@ WhatsApp integrato funziona da sé; con un server WAHA va aggiunto l'evento
 non vengono recuperati.
 
 ![Chat nella scheda](anteprime/117-chat-verde.png)
+
+**Elimina per tutti** (3.29): accanto all'ora dei messaggi inviati da Spa
+Booking c'è un piccolo cestino. Si preme, si conferma, e il messaggio sparisce
+dal WhatsApp del destinatario, che vede «Questo messaggio è stato eliminato».
+In Spa Booking resta barrato, con chi l'ha eliminato e quando. Lo può fare
+chiunque usi la chat. Limiti di WhatsApp: solo entro circa **2 giorni**
+dall'invio, e se il destinatario l'ha già letto (o ha visto l'anteprima nella
+notifica) non si può rimediare. Si possono eliminare i messaggi inviati dalla
+3.29 in poi, con WAHA o il WhatsApp di Gestione Hotel (dalla 0.89 di
+Gestione Hotel); con WhatsApp integrato appena il suo programma sarà
+aggiornato (fino ad allora compare «il programma WhatsApp integrato va
+aggiornato»).
+
+| | |
+|---|---|
+| ![Elimina per tutti](anteprime/170-elimina-per-tutti.png) | ![Sul telefono](anteprime/171-elimina-per-tutti-telefono.png) |
 
 **Avvisi, la campanella** (3.10): la campanella in alto conta tutti i nuovi
 avvisi e, toccata, apre l'elenco **Avvisi**, il più recente in cima:

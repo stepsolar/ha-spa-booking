@@ -12,6 +12,7 @@
 //	POST /send/text     {"chat_id", "text"} -> {"sent", "message_id", "error"}
 //	POST /send/image    {"chat_id", "image" (base64), "mimetype", "caption"}
 //	POST /send/document {"chat_id", "data" (base64), "mimetype", "filename", "caption"}
+//	POST /revoke        {"chat_id", "message_id"} -> {"deleted", "error"}: delete for everyone
 //	GET  /media?id=...  a received photo or file (kept for 15 minutes)
 //	GET  /lid?lid=...   phone chat id behind a LID, when known
 //	GET  /events        newline-delimited JSON: messages, reactions, state changes
@@ -507,6 +508,7 @@ func (b *bridge) routes() http.Handler {
 	mux.HandleFunc("POST /send/text", b.serveSendText)
 	mux.HandleFunc("POST /send/image", b.serveSendImage)
 	mux.HandleFunc("POST /send/document", b.serveSendDocument)
+	mux.HandleFunc("POST /revoke", b.serveRevoke)
 	mux.HandleFunc("GET /media", b.serveMedia)
 	mux.HandleFunc("GET /lid", b.serveLID)
 	mux.HandleFunc("GET /events", b.serveEvents)
@@ -793,6 +795,41 @@ func (b *bridge) send(w http.ResponseWriter, r *http.Request, rawChat string, le
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sent": true, "message_id": resp.ID})
+}
+
+// serveRevoke deletes a message this device sent, for everyone (3.29.0).
+// WhatsApp accepts it for about two days after the message went out.
+func (b *bridge) serveRevoke(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ChatID    string `json:"chat_id"`
+		MessageID string `json:"message_id"`
+	}
+	if err := readJSON(r, &req); err != nil || strings.TrimSpace(req.MessageID) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"deleted": false, "error": "richiesta non valida"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	to, err := parseChat(req.ChatID)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": false, "error": err.Error()})
+		return
+	}
+	if b.client.Store.ID == nil || !b.client.IsConnected() {
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": false, "error": "WhatsApp non connesso"})
+		return
+	}
+	to, err = b.resolveRecipient(ctx, to)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": false, "error": err.Error()})
+		return
+	}
+	revoke := b.client.BuildRevoke(to, types.EmptyJID, types.MessageID(req.MessageID))
+	if _, err := b.client.SendMessage(ctx, to, revoke); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
 func (b *bridge) serveSendText(w http.ResponseWriter, r *http.Request) {

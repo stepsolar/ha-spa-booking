@@ -2974,3 +2974,21 @@ sync:
       name: Appuntamento
       selector:
         text:
+
+delete_whatsapp_message:
+  name: Elimina un messaggio WhatsApp per tutti
+  description: >-
+    Elimina per tutti un messaggio WhatsApp inviato da Spa Booking (3.29.0),
+    entro circa 2 giorni dall'invio. In Spa Booking resta barrato, con chi
+    l'ha eliminato e quando.
+  fields:
+    chat_id:
+      name: Chat
+      required: true
+      selector:
+        text:
+    message_id:
+      name: Messaggio
+      required: true
+      selector:
+        text:

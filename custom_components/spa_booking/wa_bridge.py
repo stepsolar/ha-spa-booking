@@ -422,6 +422,26 @@ class WaBridge:
         except (ClientError, TimeoutError):
             return None
 
+    async def async_delete_message(self, chat_id: str, message_id: str) -> dict[str, Any]:
+        """Delete a sent message for everyone (3.29.0)."""
+        if not chat_id or not message_id:
+            return {"deleted": False, "error": "messaggio sconosciuto"}
+        if not self.running or self._session is None:
+            return {"deleted": False, "error": f"WhatsApp integrato non attivo ({STATE_LABELS.get(self.state, self.state)})"}
+        try:
+            async with self._session.request(
+                "POST", f"{self._base}/revoke", headers=self._headers, timeout=CALL_TIMEOUT,
+                json={"chat_id": chat_id, "message_id": message_id},
+            ) as response:
+                if response.status == 404:
+                    # A program built before 3.29.0 does not know «revoke».
+                    return {"deleted": False, "error": "il programma WhatsApp integrato va aggiornato per eliminare i messaggi"}
+                result = await response.json(content_type=None)
+        except (ClientError, TimeoutError, ValueError) as err:
+            return {"deleted": False, "error": f"WhatsApp integrato non risponde: {err}"}
+        result = result if isinstance(result, dict) else {}
+        return {"deleted": bool(result.get("deleted")), "error": str(result.get("error") or "")}
+
     async def async_resolve_lid(self, lid: str) -> str | None:
         """The phone chat id behind a LID, when the session knows it."""
         result = await self._call("GET", "/lid", params={"lid": lid})
