@@ -117,6 +117,23 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.29.0** — (serve il riavvio di Home Assistant)
+  - **Due note su ogni prenotazione**: **Note per l'operatrice**, che le
+    arrivano su WhatsApp con l'appuntamento (nuovo, assegnato, modificato,
+    massaggi del giorno), e **Note reception (riservate)**, che non vengono
+    mai inviate e che le operatrici collegate alla card non vedono. Ci sono in
+    Nuovo appuntamento, Nuova richiesta, Modifica e nel dettaglio. Le note
+    che c'erano diventano note reception; le «Note cliente» continuano ad
+    arrivare all'operatrice. Se cambia solo la sua nota, l'operatrice riceve
+    «Appuntamento modificato» con la nota nuova.
+  - **Elimina per tutti** un messaggio WhatsApp inviato per errore: nella
+    scheda WhatsApp e nelle chat delle schede, il cestino accanto ai messaggi
+    inviati da Spa Booking (entro circa 2 giorni, il limite di WhatsApp). Al
+    destinatario resta «Questo messaggio è stato eliminato»; in Spa Booking
+    il messaggio resta barrato con chi l'ha eliminato e quando. Vale per i
+    messaggi inviati da questa versione in poi, con WhatsApp integrato, WAHA
+    e Gestione Hotel (dalla 0.89).
+
 - **v3.28.0** — (serve il riavvio di Home Assistant)
   - **Assistente IA**: `crea_prenotazione` accetta il **prezzo concordato**
     di ogni voce (`prezzo`, il listino resta) e `ospite_hotel` per segnare

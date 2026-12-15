@@ -74,7 +74,7 @@ def test_requests_and_groups_keep_the_note(coordinator, freeze) -> None:
     assert stored["operator_notes"] == "per lei" and stored["notes"] == "reception"
     booked = run(coordinator.async_create_bookings([{"treatment_id": MASSAGE, "entries": [{
         "start": "2026-12-18T15:00:00", "first_name": "Ugo", "phone": "333 7654321", "person": 0,
-        "operator_notes": "cervicale"}]}]))["appointments"]
+        "operator_ids": [coordinator.operators[0]["id"]], "operator_notes": "cervicale"}]}]))["appointments"]
     assert next(a for a in coordinator.appointments if a["id"] == booked[0]["id"])["operator_notes"] == "cervicale"
 
 
