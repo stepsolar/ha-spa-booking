@@ -65,6 +65,10 @@ def _message_id(data: Any) -> str | None:
     plain string. Only the string form is used for the ACK-like return value.
     """
     if isinstance(data, dict):
+        # 3.29.0: the full id («true_39…@c.us_3EB0…») is the one WAHA needs
+        # to delete the message for everyone.
+        if isinstance(data.get("_serialized"), str) and data["_serialized"]:
+            return data["_serialized"]
         if "id" not in data:
             return None
         raw = data.get("id")
@@ -201,6 +205,22 @@ class WahaClient:
             return None
 
     # ------------------------------------------------------------ diagnostic
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> dict[str, Any]:
+        """Delete a sent message for everyone (3.29.0)."""
+        from urllib.parse import quote
+
+        if not chat_id or not message_id:
+            return {"deleted": False, "error": "messaggio sconosciuto"}
+        try:
+            await self._request(
+                "DELETE",
+                f"/api/{quote(self.session_name, safe='')}/chats/{quote(chat_id, safe='')}"
+                f"/messages/{quote(message_id, safe='')}",
+            )
+        except WahaError as err:
+            return {"deleted": False, "error": str(err)}
+        return {"deleted": True, "error": ""}
 
     async def async_resolve_lid(self, lid: str) -> str | None:
         """Map a WhatsApp LID to its phone-number direct-chat id.

@@ -52,6 +52,8 @@ jobs:
       - run: node tests/frontend/card_login_test.js custom_components/spa_booking/frontend/spa-booking-card.js
       # 3.24.0: packages with categories and tags, menu order, masked shop key.
       - run: node tests/frontend/card_packages_tab_test.js custom_components/spa_booking/frontend/spa-booking-card.js
+      # 3.29.0: the masseuse's note and the reception's, «Elimina per tutti».
+      - run: node tests/frontend/card_notes_test.js custom_components/spa_booking/frontend/spa-booking-card.js
 
   bridge:
     name: WhatsApp bridge (Go)
@@ -67,8 +69,17 @@ jobs:
       - run: go mod tidy
       - run: go vet ./...
       - run: go test ./...
-      # The shipped program must build from these sources.
-      - run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/spa-wa-bridge .
+      # The shipped program must build from these sources; the build is kept
+      # as an artifact, so the program in bin/ can be replaced by this one.
+      - run: |
+          VERSION=$(python3 -c "import json; print(json.load(open('../custom_components/spa_booking/manifest.json'))['version'])")
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /tmp/spa-wa-bridge-linux-amd64 .
+          sha256sum /tmp/spa-wa-bridge-linux-amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spa-wa-bridge-linux-amd64
+          path: /tmp/spa-wa-bridge-linux-amd64
+          retention-days: 14
 
   hassfest:
     name: Hassfest

@@ -261,6 +261,18 @@ class GhBridge:
         except (ClientError, TimeoutError):
             return None
 
+    async def async_delete_message(self, chat_id: str, message_id: str) -> dict[str, Any]:
+        """Delete a sent message for everyone (3.29.0), through Gestione Hotel."""
+        if not chat_id or not message_id:
+            return {"deleted": False, "error": "messaggio sconosciuto"}
+        try:
+            result = await self._request("POST", "/delete", json={"chat_id": chat_id, "message_id": message_id})
+        except WahaError as err:
+            if "404" in str(err):
+                return {"deleted": False, "error": "aggiorna Gestione Hotel per poter eliminare i messaggi"}
+            raise
+        return {"deleted": bool(result.get("deleted")), "error": str(result.get("error") or "")}
+
     async def async_resolve_lid(self, lid: str) -> str | None:
         result = await self._get("/lid", params={"lid": lid})
         value = result.get("chat_id")

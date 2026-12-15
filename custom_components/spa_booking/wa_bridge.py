@@ -422,6 +422,13 @@ class WaBridge:
         except (ClientError, TimeoutError):
             return None
 
+    async def async_delete_message(self, chat_id: str, message_id: str) -> dict[str, Any]:
+        """Delete a sent message for everyone (3.29.0)."""
+        if not chat_id or not message_id:
+            return {"deleted": False, "error": "messaggio sconosciuto"}
+        result = await self._call("POST", "/revoke", json={"chat_id": chat_id, "message_id": message_id})
+        return {"deleted": bool(result.get("deleted")), "error": str(result.get("error") or "")}
+
     async def async_resolve_lid(self, lid: str) -> str | None:
         """The phone chat id behind a LID, when the session knows it."""
         result = await self._call("GET", "/lid", params={"lid": lid})

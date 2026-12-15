@@ -1619,6 +1619,7 @@ class SpaBookingCard extends HTMLElement {
       email: "",
       client_notes: "",
       notes: "",
+      operator_notes: "",
       // The treatment rows of the booking: one person can book several
       // treatments the same day, each in its own time slot.
       treatments: [],
@@ -3111,6 +3112,8 @@ class SpaBookingCard extends HTMLElement {
             {
               start: `${this._form.date}T${treat.time || "10:00"}:00`,
               notes: this._form.notes || "",
+              // 3.29.0: what the masseuse receives on WhatsApp.
+              operator_notes: this._form.operator_notes || "",
               // The accessories are the person's, not the treatment's: the same
               // set goes on every treatment she booked that day.
               extras: person.extras || [],
@@ -6141,7 +6144,12 @@ class SpaBookingCard extends HTMLElement {
       sheet,
       section(
         "Note",
-        appointment.notes ? el("div", { class: "detail-text" }, appointment.notes) : null,
+        appointment.operator_notes ? el("div", { class: "note-box op" },
+          el("div", { class: "note-label" }, el("ha-icon", { icon: "mdi:whatsapp" }), "Per l'operatrice"),
+          el("div", { class: "detail-text" }, appointment.operator_notes)) : null,
+        appointment.notes ? el("div", { class: "note-box desk" },
+          el("div", { class: "note-label" }, el("ha-icon", { icon: "mdi:lock-outline" }), "Reception (riservata)"),
+          el("div", { class: "detail-text" }, appointment.notes)) : null,
         cancelled && appointment.cancel_reason
           ? this._detailLine("Motivo annullamento", appointment.cancel_reason)
           : null
@@ -6655,7 +6663,8 @@ class SpaBookingCard extends HTMLElement {
           appointment.checked_out
             ? el("span", { class: "chip ok" }, "Uscita ✓")
             : null,
-          appointment.notes ? el("div", { class: "appt-note" }, appointment.notes) : null,
+          appointment.operator_notes ? el("div", { class: "appt-note op" }, el("ha-icon", { icon: "mdi:whatsapp" }), appointment.operator_notes) : null,
+          appointment.notes ? el("div", { class: "appt-note" }, el("ha-icon", { icon: "mdi:lock-outline" }), appointment.notes) : null,
           cancelled && appointment.cancel_reason
             ? el("div", { class: "appt-note" }, `Annullato: ${appointment.cancel_reason}`)
             : null
@@ -6947,6 +6956,7 @@ class SpaBookingCard extends HTMLElement {
         client_id: appointment.client_id,
         operator_id: appointment.operator_id || "",
         notes: appointment.notes || "",
+        operator_notes: appointment.operator_notes || "",
         guest_type: appointment.guest_type || GUEST_DEFAULT,
         extras: appointment.extras || [],
         list_price: list,
@@ -7032,6 +7042,7 @@ class SpaBookingCard extends HTMLElement {
       email: leaderClient ? (leaderClient.email || "") : "",
       client_notes: leaderClient ? (leaderClient.notes || "") : "",
       notes: related.length ? (related[0].notes || "") : "",
+      operator_notes: related.length ? (related[0].operator_notes || "") : "",
       treatments: [],
       // 3.20.2: the voucher this booking used, shown as before (it is
       // already among the takings: not used again on save).
@@ -7768,15 +7779,7 @@ class SpaBookingCard extends HTMLElement {
         add(box, this._bookingBlock(person, index, this._form.persons.length > 1)));
       return box;
     }
-    if (id === "notes") {
-      return el("label", { class: "field" },
-        el("span", {}, "Note appuntamento"),
-        el("textarea", {
-          class: "input", rows: "2",
-          on: { input: (event) => { this._form.notes = event.target.value; } },
-        }, this._form.notes)
-      );
-    }
+    if (id === "notes") return this._notesFields(this._form);
     if (id === "prenotazione") {
       const box = el("div", { class: "stack tight" });
       box.appendChild(
@@ -9709,6 +9712,7 @@ class SpaBookingCard extends HTMLElement {
       email: "",
       client_notes: "",
       notes: "",
+      operator_notes: "",
       extras: [],
       treatments: [],
       people: 1,
@@ -10076,6 +10080,7 @@ class SpaBookingCard extends HTMLElement {
         email: "",
         client_notes: "",
         notes: "",
+        operator_notes: "",
         extras: [],
         treatments: [],
         people: 1,
@@ -10568,6 +10573,7 @@ class SpaBookingCard extends HTMLElement {
       ...clientPayload,
       guest_type: entry.guest_type || GUEST_DEFAULT,
       notes: entry.notes || "",
+      operator_notes: entry.operator_notes || "",
       voucher_code: (entry.voucher_code || "").trim().toUpperCase(),
       therapist_preference: entry.therapist_preference || "",
       partner: entry.partner_id || "",
@@ -12057,6 +12063,7 @@ class SpaBookingCard extends HTMLElement {
         email: "",
         client_notes: "",
         notes: "",
+        operator_notes: "",
         treatments: [], // non usato in modalità multi-persona
         payment: {
           paid: false,
@@ -12103,6 +12110,7 @@ class SpaBookingCard extends HTMLElement {
         email: "",
         client_notes: "",
         notes: "",
+        operator_notes: "",
         treatments: treatments,
         payment: {
           paid: false,
@@ -12247,13 +12255,7 @@ class SpaBookingCard extends HTMLElement {
     steps.appendChild(this._pageStep(2, "Trattamenti", this._richiestaBlock()));
     steps.appendChild(this._pageStep(3, "Cliente",
       this._clientSection(this._form), this._guestField(this._form), this._preferenceField(this._form), this._partnerField(this._form)));
-    steps.appendChild(this._pageStep(4, "Note",
-      el("label", { class: "field" },
-        el("span", {}, "Note per la reception"),
-        el("textarea", {
-          class: "input", rows: "3", placeholder: "es. arriva dopo le 15, preferisce olio senza profumo",
-          on: { input: (event) => { this._form.notes = event.target.value; } },
-        }, this._form.notes || ""))));
+    steps.appendChild(this._pageStep(4, "Note", this._notesFields(this._form)));
     this._nvSide = el("div", { class: "nv-side" });
     this._nvBar = el("div", { class: "nv-bar" });
     this._nvSyncSummary();
@@ -12473,7 +12475,7 @@ class SpaBookingCard extends HTMLElement {
       el("span", { class: "wa-chat-text" },
         el("span", { class: "wa-chat-name" }, nameOf(id, items),
           operator ? el("span", { class: "wa-tag" }, "Operatore") : null),
-        el("span", { class: "wa-chat-last" }, `${last.dir === "out" ? "↗ " : ""}${(last.text || "").split("\n")[0]}`)),
+        el("span", { class: "wa-chat-last" }, `${last.dir === "out" ? "↗ " : ""}${last.deleted_at ? "Messaggio eliminato" : (last.text || "").split("\n")[0]}`)),
       el("span", { class: "wa-chat-time" }, this._waTime(last.received_at))));
     });
     if (ordered.length > limit) {
@@ -12508,7 +12510,7 @@ class SpaBookingCard extends HTMLElement {
         : null));
     const bubbles = el("div", { class: "wa-bubbles" });
     if (!items.length) bubbles.appendChild(el("div", { class: "empty small" }, "Nuova chat: scrivi qui sotto il primo messaggio, parte dal numero dell'hotel."));
-    items.forEach((msg) => bubbles.appendChild(this._chatBubble(msg)));
+    items.forEach((msg) => bubbles.appendChild(this._chatBubble(msg, chatId)));
     conv.appendChild(bubbles);
     if (this._chatUnread(chatId)) this._markChatRead(chatId);
     setTimeout(() => { bubbles.scrollTop = bubbles.scrollHeight; }, 0);
@@ -12649,11 +12651,44 @@ class SpaBookingCard extends HTMLElement {
       el("ha-icon", { icon }), el("span", {}, (name || "Allegato") + size));
   }
 
-  _chatBubble(msg) {
+  _chatBubble(msg, chatId) {
+    // 3.29.0: deleted for everyone: kept here, struck through, with who did it.
+    if (msg.deleted_at) {
+      return el("div", { class: "bubble out deleted" },
+        el("span", { class: "bubble-deleted" }, el("ha-icon", { icon: "mdi:delete-outline" }),
+          `Eliminato per tutti${msg.deleted_by ? ` da ${msg.deleted_by}` : ""} · ${this._waTime(msg.deleted_at)}`),
+        msg.media ? el("span", { class: "bubble-struck" }, (msg.media.filename || "Allegato")) : null,
+        msg.text ? el("span", { class: "bubble-struck" }, msg.text) : null,
+        el("span", { class: "bubble-time" }, [msg.by || "Automatico", this._waTime(msg.at)].filter(Boolean).join(" · ")));
+    }
     return el("div", { class: `bubble ${msg.dir === "out" ? "out" : "in"}` },
       msg.media ? this._chatMediaEl(msg.media) : null,
       msg.text ? el("span", {}, msg.text) : null,
-      el("span", { class: "bubble-time" }, [msg.dir === "out" ? (msg.by || "Automatico") : "", this._waTime(msg.at || msg.received_at)].filter(Boolean).join(" · ")));
+      el("span", { class: "bubble-time" },
+        [msg.dir === "out" ? (msg.by || "Automatico") : "", this._waTime(msg.at || msg.received_at)].filter(Boolean).join(" · "),
+        chatId && this._chatCanDelete(msg) ? el("button", {
+          type: "button", class: "bubble-del", title: "Elimina per tutti", "aria-label": "Elimina per tutti",
+          on: { click: (event) => { event.stopPropagation(); this._deleteChatMessage(chatId, msg); } },
+        }, el("ha-icon", { icon: "mdi:delete-outline" })) : null));
+  }
+
+  /** A message Spa Booking sent less than 2 days ago (WhatsApp's limit). */
+  _chatCanDelete(msg) {
+    if (msg.dir !== "out" || msg.deleted_at || !(msg.ids || []).length) return false;
+    const at = Date.parse(msg.at || "");
+    return !Number.isNaN(at) && Date.now() - at < 48 * 3600 * 1000;
+  }
+
+  async _deleteChatMessage(chatId, msg) {
+    const preview = (msg.text || (msg.media && msg.media.filename) || "allegato").split("\n")[0].slice(0, 80);
+    if (!window.confirm(`Eliminare per tutti questo messaggio?\n\n«${preview}»\n\nSparisce dal WhatsApp del destinatario, che vedrà «Questo messaggio è stato eliminato». Se l'ha già letto non si può rimediare.`)) return;
+    try {
+      const result = await this._call("delete_whatsapp_message", { chat_id: chatId, message_id: msg.ids[0] });
+      if (result && result.message) Object.assign(msg, result.message);
+      this._message = { kind: "ok", text: result && result.partial ? "Messaggio eliminato in parte: un pezzo non è stato tolto." : "Messaggio eliminato per tutti." };
+      this._refreshWaChats(true);
+      this._render();
+    } catch (error) { /* _call shows it */ }
   }
 
   /** Large photos are made lighter before they leave (max 1600 px). */
@@ -12774,7 +12809,7 @@ class SpaBookingCard extends HTMLElement {
         this._chatShown = { ...(this._chatShown || {}), [key]: limit + 40 }; this._render();
       } } }, `Messaggi precedenti (${items.length - limit})`));
     }
-    items.slice(-limit).forEach((msg) => bubbles.appendChild(this._chatBubble(msg)));
+    items.slice(-limit).forEach((msg) => bubbles.appendChild(this._chatBubble(msg, key)));
     box.appendChild(bubbles);
     box.appendChild(this._chatCompose(key));
     // The newest message in view.
@@ -13381,6 +13416,7 @@ class SpaBookingCard extends HTMLElement {
       email: req.client?.email || "",
       client_notes: req.client?.client_notes || "",
       notes: req.notes || "",
+      operator_notes: req.operator_notes || "",
       voucher_code: req.voucher_code || "",
       guest_type: req.guest_type || GUEST_DEFAULT,
       therapist_preference: req.therapist_preference || "",
@@ -16104,6 +16140,30 @@ class SpaBookingCard extends HTMLElement {
         el("span", { class: "dim small grow", title: `${entry.args}\n→ ${entry.result}` }, entry.ok ? entry.result : `⚠️ ${entry.result}`))))
         : el("div", { class: "empty" }, "Ancora nessuna chiamata.")));
     return box;
+  }
+
+  /**
+   * The two notes of a booking (3.29.0): the masseuse's, sent with her
+   * WhatsApp, and the reception's, never sent to anybody. A masseuse logged
+   * in the card writes only hers.
+   */
+  _notesFields(target) {
+    const desk = !["therapist", "read", "none"].includes(this._userLevel());
+    return el("div", { class: "notes-pair" },
+      el("label", { class: "field note-field op" },
+        el("span", { class: "note-label" }, el("ha-icon", { icon: "mdi:whatsapp" }), "Note per l'operatrice"),
+        el("textarea", {
+          class: "input", rows: "2", placeholder: "es. schiena delicata, olio senza profumo",
+          on: { input: (event) => { target.operator_notes = event.target.value; } },
+        }, target.operator_notes || ""),
+        el("span", { class: "dim small" }, "Le riceve l'operatrice su WhatsApp insieme all'appuntamento.")),
+      desk ? el("label", { class: "field note-field desk" },
+        el("span", { class: "note-label" }, el("ha-icon", { icon: "mdi:lock-outline" }), "Note reception (riservate)"),
+        el("textarea", {
+          class: "input", rows: "2", placeholder: "es. arriva dopo le 15, paga in camera",
+          on: { input: (event) => { target.notes = event.target.value; } },
+        }, target.notes || ""),
+        el("span", { class: "dim small" }, "Solo per la reception: non vengono mai inviate.")) : null);
   }
 
   /**
@@ -24664,9 +24724,7 @@ class SpaBookingCard extends HTMLElement {
     steps.appendChild(this._pageStep(4, "Prezzo e pagamento",
       editTotals.box,
       current && this._can("payments") ? this._editIncassiBlock(current, editTotals.total) : null));
-    steps.appendChild(this._pageStep(5, "Note",
-      el("textarea", { class: "input", rows: "3", placeholder: "Note dell'appuntamento",
-        on: { input: (event) => { draft.notes = event.target.value; } } }, draft.notes || "")));
+    steps.appendChild(this._pageStep(5, "Note", this._notesFields(draft)));
 
     const groupSize = current ? this._groupSize(current) : 1;
     const save = async (pending, wholeGroup, force = false, forceRules = false) => {
@@ -24679,6 +24737,7 @@ class SpaBookingCard extends HTMLElement {
           client_id: draft.client_id || undefined,
           operator_id: draft.operator_id || undefined,
           notes: draft.notes || "",
+          operator_notes: draft.operator_notes || "",
           payment: this._paymentData(draft),
           guest_type: draft.guest_type || GUEST_DEFAULT,
           // Always sent, so an edit that clears every accessory really
@@ -26311,7 +26370,25 @@ class SpaBookingCard extends HTMLElement {
       .bubble.in { align-self: flex-start; background: var(--sb-card); border-top-left-radius: 4px; }
       .bubble.out { align-self: flex-end; background: #d9fdd3; color: #0b3b16; border-top-right-radius: 4px; }
       :host([data-spa-theme="dark"]) .bubble.out { background: #005c4b; color: #e9fbe5; }
-      .bubble-time { align-self: flex-end; font-size: 10px; color: var(--secondary-text-color); }
+      .bubble-time { align-self: flex-end; font-size: 10px; color: var(--secondary-text-color); display: inline-flex; align-items: center; gap: 4px; }
+      .notes-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      @media (max-width: 700px) { .notes-pair { grid-template-columns: 1fr; } }
+      .note-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+      .note-label ha-icon { --mdc-icon-size: 16px; }
+      .note-field.op .note-label ha-icon, .note-box.op .note-label ha-icon, .appt-note.op ha-icon { color: #1fa855; }
+      .note-field.desk .note-label ha-icon, .note-box.desk .note-label ha-icon { color: var(--sb-warn-fg, #a15c00); }
+      .note-box { padding: 8px 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+      .note-box.op { background: rgba(31, 168, 85, .08); border: 1px solid rgba(31, 168, 85, .25); }
+      .note-box.desk { background: rgba(224, 161, 6, .08); border: 1px solid rgba(224, 161, 6, .3); }
+      .appt-note ha-icon { --mdc-icon-size: 13px; vertical-align: -2px; margin-right: 3px; }
+      .bubble-del { border: 0; background: transparent; padding: 0 0 0 4px; margin: 0; cursor: pointer; color: inherit; opacity: .55; line-height: 0; }
+      .bubble-del ha-icon { --mdc-icon-size: 15px; }
+      .bubble-del:hover { opacity: 1; color: var(--error-color, #d93025); }
+      .bubble.out.deleted { background: var(--sb-card); color: var(--secondary-text-color); border: 1px dashed var(--sb-line); }
+      :host([data-spa-theme="dark"]) .bubble.out.deleted { background: transparent; color: var(--secondary-text-color); }
+      .bubble-deleted { display: inline-flex; align-items: center; gap: 4px; font-style: italic; font-size: 12px; }
+      .bubble-deleted ha-icon { --mdc-icon-size: 14px; }
+      .bubble-struck { text-decoration: line-through; opacity: .7; }
       .wa-compose { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--sb-line); }
       .wa-compose .input { flex: 1 1 auto; border-radius: 999px; }
       /* The send button: a round WhatsApp-green button (3.10.0). */

@@ -385,7 +385,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             value = value.split("@")[0] + "@c.us"
         return messaging.to_whatsapp_chat_id(value) or value
 
-    def record_outgoing_whatsapp(self, chat_id: str, message: str) -> None:
+    def record_outgoing_whatsapp(self, chat_id: str, message: str, message_ids: list[str] | None = None) -> None:
         """Note a WhatsApp Spa Booking sent (2.8.4): guest, operator or group.
 
         Who sent it is the person logged in at the card; a message sent by a
@@ -397,6 +397,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._chat_add(chat_id, {
             "dir": "out", "text": message, "at": dt_util.now().isoformat(),
             "by": (ACTOR.get() or ("", ""))[1] or "",
+            # WhatsApp's ids, to delete it for everyone (3.29.0).
+            **({"ids": [str(i) for i in message_ids if i]} if message_ids else {}),
         })
         self._chat_stamp = dt_util.now().isoformat()
         self.async_update_listeners()
@@ -424,6 +426,11 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if at is not None and (now - at).total_seconds() <= self.PHONE_ECHO_SECONDS:
                 return  # the desk's own message, already in the chat
         entry: dict[str, Any] = {"dir": "out", "text": text, "at": now.isoformat(), "by": "Dal telefono", "phone": True}
+        raw_id = payload.get("id")
+        if isinstance(raw_id, dict):
+            raw_id = raw_id.get("_serialized") or raw_id.get("id")
+        if isinstance(raw_id, str) and raw_id:
+            entry["ids"] = [raw_id]
         if has_media:
             media = payload.get("media") if isinstance(payload.get("media"), dict) else {}
             stored: dict[str, Any] = {"mimetype": str(media.get("mimetype") or ""), "filename": str(media.get("filename") or ""),
@@ -559,7 +566,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValidationError(f"Invio non riuscito: {result.get('error') or 'rifiutato'}")
         stored = await self._async_keep_media(data, mimetype, filename)
         self._chat_add(target, {"dir": "out", "text": str(text or ""), "at": dt_util.now().isoformat(),
-                                "by": (ACTOR.get() or ("", ""))[1] or "", "media": stored})
+                                "by": (ACTOR.get() or ("", ""))[1] or "", "media": stored,
+                                **({"ids": [str(result["message_id"])]} if result.get("message_id") else {})})
         self._chat_stamp = dt_util.now().isoformat()
         self.async_update_listeners()
         return {"sent": True, "media": stored}
@@ -644,6 +652,47 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for chat_id, messages in self._chats.items()
         ]
         return sorted(chats, key=lambda chat: chat["last_at"], reverse=True)
+
+    #: WhatsApp lets a message be deleted for everyone for about 2 days.
+    WHATSAPP_DELETE_HOURS = 48
+
+    async def async_delete_whatsapp_message(self, chat_id: str, message_id: str) -> dict[str, Any]:
+        """«Elimina per tutti» a message Spa Booking sent (3.29.0).
+
+        The guest's WhatsApp shows «Questo messaggio è stato eliminato»; here
+        it stays, struck through, with who deleted it and when.
+        """
+        key = self._chat_key(chat_id)
+        message = next(
+            (m for m in self._chats.get(key, []) if m.get("dir") == "out" and message_id in (m.get("ids") or [])),
+            None,
+        )
+        if message is None:
+            raise ValidationError("Messaggio non trovato: si possono eliminare solo quelli inviati da Spa Booking")
+        if message.get("deleted_at"):
+            raise ValidationError("Messaggio già eliminato")
+        sent_at = dt_util.parse_datetime(str(message.get("at") or ""))
+        if sent_at is not None and dt_util.now() - sent_at > timedelta(hours=self.WHATSAPP_DELETE_HOURS):
+            raise ValidationError("WhatsApp permette di eliminare per tutti solo entro circa 2 giorni dall'invio")
+        client = self.waha
+        if client is None or not hasattr(client, "async_delete_message"):
+            raise ValidationError("Per eliminare i messaggi serve WhatsApp integrato, WAHA o Gestione Hotel")
+        errors = []
+        for item in message.get("ids") or []:
+            try:
+                result = await client.async_delete_message(key, item)
+            except Exception as err:  # noqa: BLE001 - WahaError and connection failures alike
+                result = {"deleted": False, "error": str(err)}
+            if not result.get("deleted"):
+                errors.append(str(result.get("error") or "rifiutato"))
+        if errors and len(errors) == len(message.get("ids") or []):
+            raise ValidationError(f"Messaggio non eliminato: {errors[0]}")
+        message["deleted_at"] = dt_util.now().isoformat()
+        message["deleted_by"] = (ACTOR.get() or ("", ""))[1] or ""
+        self._chats_store.async_delay_save(self._chats_payload, 2)
+        self._chat_stamp = message["deleted_at"]
+        self.async_update_listeners()
+        return {"deleted": True, "message": message, "partial": bool(errors)}
 
     async def async_delete_chats(self, chat_id: str | None = None) -> int:
         """Delete one conversation, or all of them when ``chat_id`` is None."""
@@ -2047,6 +2096,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         operator_id: str | None = None,
         operator_ids: list[str] | None = None,
         notes: str = "",
+        operator_notes: str = "",
         payment: dict[str, Any] | None = None,
         pending: bool = False,
         guest_type: str = GUEST_TYPE_DEFAULT,
@@ -2233,6 +2283,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "start": dt_util.as_utc(start_dt).isoformat(),
                 "end": dt_util.as_utc(end_dt).isoformat(),
                 "notes": notes,
+                "operator_notes": str(operator_notes or "").strip(),
                 "status": STATUS_PENDING if pending and not settled else STATUS_CONFIRMED,
                 "guest_type": _norm_guest_type(guest_type),
                 "extras": _norm_extras(extras, known=self._accessory_ids()),
@@ -2282,6 +2333,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         operator_id: str | None = None,
         operator_ids: list[str] | None = None,
         notes: str = "",
+        operator_notes: str = "",
         payment: dict[str, Any] | None = None,
         pending: bool = False,
         guest_type: str = GUEST_TYPE_DEFAULT,
@@ -2318,6 +2370,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 operator_id=operator_id,
                 operator_ids=operator_ids,
                 notes=notes,
+                operator_notes=operator_notes,
                 payment=payment,
                 pending=pending,
                 guest_type=guest_type,
@@ -2355,6 +2408,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         operator_id: str | None = None,
         operator_ids: list[str] | None = None,
         notes: str = "",
+        operator_notes: str | None = None,
         payment: dict[str, Any] | None = None,
         pending: bool | None = None,
         confirmed_by: str | None = None,
@@ -2433,6 +2487,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 operator_id = None
                 operator_ids = None
             notes = notes if notes else appointment.get("notes", "")
+            operator_notes = appointment.get("operator_notes", "") if operator_notes is None else operator_notes
             payment = payment if payment is not None else _norm_payment(appointment)
             # Left out, the edit keeps the hotel/external flag it already has:
             # an ordinary time change must not silently turn a hotel guest
@@ -2501,6 +2556,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     operator_id=operator_id,
                     operator_ids=operator_ids,
                     notes=notes,
+                    operator_notes=operator_notes,
                     payment=payment,
                     pending=wants_pending,
                     guest_type=guest_type,
@@ -2581,6 +2637,14 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         payload = self.appointment_payload(rebuilt)
         if not preserve_offer:
             await self._async_notify_reassigned(payload, previous_operator, self.appointment_payload(appointment))
+        elif (
+            # 3.29.0: only her note changed: she gets the booking again with it.
+            str(rebuilt.get("operator_notes") or "").strip() != str(appointment.get("operator_notes") or "").strip()
+            and rebuilt.get("operator_id")
+            and rebuilt.get("offer_state") != OFFER_PENDING
+            and occupies_slot(rebuilt)
+        ):
+            await self._async_notify_operator(payload, "Appuntamento modificato")
         return payload
 
     async def _async_notify_reassigned(
@@ -2751,6 +2815,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     client_id=anchor["client_id"],
                     operator_id=anchor.get("operator_id"),
                     notes=anchor.get("notes", ""),
+                    operator_notes=anchor.get("operator_notes", ""),
                     # The anchor is the person the card is named after; the
                     # ones added here are her guests, one number each.
                     person_index=current + offset,
@@ -2858,6 +2923,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             operator_id=entry.get("operator_id"),
                             operator_ids=entry.get("operator_ids"),
                             notes=str(entry.get("notes") or ""),
+                            operator_notes=str(entry.get("operator_notes") or ""),
                             payment=entry.get("payment"),
                             pending=pending,
                             guest_type=guest_type,
@@ -5828,6 +5894,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             # Appointments whose masseuse must hear about the edit (2.8.3).
             reassigned: list[tuple[dict[str, Any], str, dict[str, Any] | None]] = []
+            renoted: list[dict[str, Any]] = []
 
             # Snapshot of the whole data tree, taken before anything is
             # touched, so any failure puts every record back exactly as it was.
@@ -5891,6 +5958,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if notes is None and existing_appt is not None:
                         notes = existing_appt.get("notes", "")
                     notes = "" if notes is None else str(notes)
+                    operator_notes = row.get("operator_notes")
+                    if operator_notes is None and existing_appt is not None:
+                        operator_notes = existing_appt.get("operator_notes", "")
+                    operator_notes = "" if operator_notes is None else str(operator_notes)
 
                     operator_id = row.get("operator_id")
                     if operator_id is None and existing_appt is not None:
@@ -5962,6 +6033,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         operator_id=operator_id,
                         operator_ids=operator_ids,
                         notes=notes,
+                        operator_notes=operator_notes,
                         payment=payment,
                         pending=pending,
                         guest_type=guest_type or GUEST_TYPE_DEFAULT,
@@ -6007,6 +6079,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             appointment["offer_candidates"] = list(existing_appt.get("offer_candidates") or [])
                             appointment["offer_index"] = existing_appt.get("offer_index", 0)
                             appointment["offer_expires_at"] = existing_appt.get("offer_expires_at", "")
+                            # 3.29.0: only her note changed: she is told.
+                            if (str(appointment.get("operator_notes") or "").strip()
+                                    != str(existing_appt.get("operator_notes") or "").strip()):
+                                renoted.append(appointment)
                         else:
                             reassigned.append((appointment, existing_appt.get("operator_id") or "", existing_appt))
                         # Moved or another treatment (3.16.0): the guest is owed
@@ -6081,6 +6157,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             finally:
                 self._current_user_id = None
 
+        for item in renoted:
+            if (item.get("status") != STATUS_CANCELLED and item.get("operator_id")
+                    and item.get("offer_state") != OFFER_PENDING):
+                await self._async_notify_operator(self.appointment_payload(item), "Appuntamento modificato")
         for item, previous, before in reassigned:
             if item.get("status") != STATUS_CANCELLED:
                 await self._async_notify_reassigned(
@@ -6112,6 +6192,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         people: int = 1,
         entries: list[dict[str, Any]] | None = None,
         notes: str = "",
+        operator_notes: str = "",
         voucher_code: str = "",
         guest_type: str = GUEST_TYPE_DEFAULT,
         user_id: str | None = None,
@@ -6247,6 +6328,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "people": people,
                         "entries": clean,
                         "notes": notes,
+                        "operator_notes": str(operator_notes or "").strip(),
                         "voucher_code": code,
                         "guest_type": _norm_guest_type(guest_type),
                         "therapist_preference": therapist_preference,
@@ -6268,6 +6350,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "people": people,
                     "entries": clean,
                     "notes": notes,
+                    "operator_notes": str(operator_notes or "").strip(),
                     "voucher_code": code,
                     "guest_type": _norm_guest_type(guest_type),
                     "therapist_preference": therapist_preference,
@@ -10825,8 +10908,9 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             lines.append(f"Telefono: {payload['client']['phone']}")
         if payload["client"].get("notes"):
             lines.append(f"Note cliente: {payload['client']['notes']}")
-        if payload.get("notes"):
-            lines.append(f"Note: {payload['notes']}")
+        # 3.29.0: the operator's note only; the reception's stay here.
+        if payload.get("operator_notes"):
+            lines.append(f"Note: {payload['operator_notes']}")
         if payload.get("status") == STATUS_CANCELLED and payload.get("cancel_reason"):
             lines.append(f"Motivo annullamento: {payload['cancel_reason']}")
         return "\n".join(lines)
@@ -11668,8 +11752,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
         if changed_from:
             lines.append(SpaBookingCoordinator._was_line(changed_from, payload))
-        if payload.get("notes"):
-            lines.append(f"Note: {payload['notes']}")
+        if payload.get("operator_notes"):
+            lines.append(f"Note: {payload['operator_notes']}")
         if payload["client"].get("notes"):
             lines.append(f"Note cliente: {payload['client']['notes']}")
         lines += [
@@ -11774,7 +11858,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "ora": start[11:16] if len(start) >= 16 else "?",
             "fine": end[11:16] if len(end) >= 16 else "?",
             "operatrice": str((payload.get("operator") or {}).get("name") or ""),
-            "note": str(payload.get("notes") or ""),
+            "note": str(payload.get("operator_notes") or ""),
             "note_cliente": str(client.get("notes") or ""),
             "prima": self._was_line(changed_from, payload).removeprefix("Prima: ") if changed_from else "",
             "motivo": str(payload.get("cancel_reason") or ""),
@@ -12043,7 +12127,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if partners:
                         line += f", insieme a {', '.join(partners)}"
             lines.append(line)
-            note = str(appointment.get("notes") or "").strip()
+            note = str(appointment.get("operator_notes") or "").strip()
             if settings.get("op_day_notes", True) and note:
                 lines.append(f"   📝 {note}")
             try:

@@ -21,7 +21,9 @@ def _setup(coordinator):
 def _book(coordinator, op, hour, name="Anna", notes="", treatment=MASSAGE):
     rows = [{"treatment_id": treatment, "entries": [{
         "start": f"2026-12-07T{hour}:00:00", "first_name": name, "last_name": "Rossi", "phone": f"347 99900{hour}",
-        "operator_ids": [op["id"]] if treatment == MASSAGE else [], "notes": notes}]}]
+        "operator_ids": [op["id"]] if treatment == MASSAGE else [], "operator_notes": notes,
+        # 3.29.0: the reception's note never reaches her.
+        "notes": "riservata reception"}]}]
     booked = run(coordinator.async_create_bookings(rows))["appointments"][0]
     stored = next(a for a in coordinator.appointments if a["id"] == booked["id"])
     stored["offer_state"] = ""  # she accepted the offer
@@ -47,6 +49,7 @@ def test_sends_her_massages_once_at_the_time(coordinator, sent, freeze) -> None:
     assert "massaggi di oggi, lunedì 7 dicembre" in text
     assert text.index("10:00–11:30") < text.index("15:00–16:30")
     assert "Anna Rossi" in text and "📝 preferisce pressione leggera" in text
+    assert "riservata reception" not in text
     assert "Ingresso" not in text  # massages only
     assert "Totale: 2 massaggi · 3 ore" in text
     # Once a day, even if the scheduler runs again or Home Assistant restarts.

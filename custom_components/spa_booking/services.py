@@ -210,6 +210,7 @@ SERVICE_WHATSAPP_CHATS = "whatsapp_chats"
 SERVICE_SEND_CHAT_FILE = "send_chat_file"
 SERVICE_CHAT_MEDIA = "chat_media"
 SERVICE_MARK_CHAT_READ = "mark_chat_read"
+SERVICE_DELETE_WHATSAPP_MESSAGE = "delete_whatsapp_message"
 SERVICE_DELETE_WHATSAPP_CHATS = "delete_whatsapp_chats"
 SERVICE_ADD_PAYMENT = "add_payment"
 SERVICE_DELETE_PAYMENT = "delete_payment"
@@ -348,6 +349,7 @@ ALL_SERVICES = (
     SERVICE_SEND_CHAT_FILE,
     SERVICE_CHAT_MEDIA,
     SERVICE_MARK_CHAT_READ,
+    SERVICE_DELETE_WHATSAPP_MESSAGE,
     SERVICE_DELETE_WHATSAPP_CHATS,
     SERVICE_ADD_PAYMENT,
     SERVICE_DELETE_PAYMENT,
@@ -418,6 +420,9 @@ CREATE_APPOINTMENT_SCHEMA = vol.Schema(
         #: The partner who brought the booking (id or code, 2.5.0).
         vol.Optional("partner_id"): vol.Any(cv.string, None),
         vol.Optional("notes"): cv.string,
+        #: 3.29.0: the note the masseuse receives on WhatsApp («notes» stays
+        #: with the reception).
+        vol.Optional("operator_notes"): cv.string,
         vol.Optional(ATTR_PAYMENT): vol.Any(PAYMENT_SCHEMA, None),
         #: Take the booking and leave it waiting. Any money on it confirms it
         #: anyway, so pending + payment comes out confirmed.
@@ -509,6 +514,7 @@ UPDATE_APPOINTMENT_SCHEMA = vol.Schema(
         vol.Optional(ATTR_OPERATOR_ID): vol.Any(cv.string, None),
         vol.Optional(ATTR_OPERATOR_IDS): vol.Any(cv.ensure_list, [cv.string], None),
         vol.Optional("notes"): vol.Any(cv.string, None),
+        vol.Optional("operator_notes"): vol.Any(cv.string, None),
         #: Omit to keep the payment the appointment already has; send it to
         #: replace the whole set, which is what makes clearing a flag work.
         vol.Optional(ATTR_PAYMENT): vol.Any(PAYMENT_SCHEMA, None),
@@ -1169,6 +1175,7 @@ BOOKING_ENTRY_SCHEMA = vol.Schema(
         #: time the guest spends away on a treatment.
         vol.Optional("extra_min"): vol.Any(vol.All(vol.Coerce(int), vol.Range(min=0, max=600)), None),
         vol.Optional("notes"): cv.string,
+        vol.Optional("operator_notes"): cv.string,
         #: The accessories this person gets with the booking, unknown ones
         #: dropped by the coordinator. Leave it out for none.
         vol.Optional(ATTR_EXTRAS): vol.All(cv.ensure_list, [cv.string]),
@@ -1299,6 +1306,7 @@ CREATE_REQUEST_SCHEMA = vol.Schema(
         ),
         vol.Required(ATTR_ENTRIES): vol.All(cv.ensure_list, [REQUEST_ENTRY_SCHEMA]),
         vol.Optional("notes"): cv.string,
+        vol.Optional("operator_notes"): cv.string,
         #: A gift voucher code the guest mentioned, if any. Checked if it is a
         #: real one; an unknown code is recorded for the desk to verify.
         vol.Optional("voucher_code"): cv.string,
@@ -1802,6 +1810,7 @@ async def _async_create_appointment(call: ServiceCall) -> ServiceResponse:
         operator_id=data.get(ATTR_OPERATOR_ID),
         operator_ids=data.get(ATTR_OPERATOR_IDS),
         notes=data.get("notes", ""),
+        operator_notes=data.get("operator_notes", ""),
         payment=data.get(ATTR_PAYMENT),
         pending=data.get("pending", False),
         guest_type=data.get(ATTR_GUEST_TYPE, GUEST_TYPE_DEFAULT),
@@ -1842,6 +1851,7 @@ async def _async_create_request(call: ServiceCall) -> ServiceResponse:
         people=data.get(ATTR_PEOPLE, 1),
         entries=data[ATTR_ENTRIES],
         notes=data.get("notes", ""),
+        operator_notes=data.get("operator_notes", ""),
         voucher_code=data.get("voucher_code", ""),
         guest_type=data.get(ATTR_GUEST_TYPE, GUEST_TYPE_DEFAULT),
         user_id=user_id,
@@ -2438,6 +2448,13 @@ async def _async_mark_chat_read(call: ServiceCall) -> ServiceResponse:
     return await _coordinator(call).async_mark_chat_read(call.data[ATTR_CHAT_ID])
 
 
+async def _async_delete_whatsapp_message(call: ServiceCall) -> ServiceResponse:
+    """«Elimina per tutti» a WhatsApp sent by mistake (3.29.0)."""
+    return await _coordinator(call).async_delete_whatsapp_message(
+        call.data[ATTR_CHAT_ID], call.data["message_id"]
+    )
+
+
 async def _async_delete_whatsapp_chats(call: ServiceCall) -> ServiceResponse:
     """Delete one conversation (chat_id) or all of them (all: true)."""
     chat_id = call.data.get("chat_id")
@@ -2659,6 +2676,7 @@ async def _async_update_appointment(call: ServiceCall) -> ServiceResponse:
         "operator_id": data.get(ATTR_OPERATOR_ID),
         "operator_ids": data.get(ATTR_OPERATOR_IDS),
         "notes": data.get("notes", ""),
+        "operator_notes": data.get("operator_notes"),
         "payment": data.get(ATTR_PAYMENT),
         "pending": data.get("pending"),
         "confirmed_by": data.get("confirmed_by"),
@@ -2946,14 +2964,19 @@ async def _async_export_data(call: ServiceCall) -> ServiceResponse:
     settings = data.get("settings") or {}
     if await caller_level(call, coordinator) != "admin":
         settings = _without_secrets(settings)
-        # The change history of the bookings is for the administrator only.
+        # The change history of the bookings is for the administrator only;
+        # 3.29.0: the reception's notes are not for the masseuses.
+        level = await caller_level(call, coordinator)
+        hidden = {"history", "notes"} if level in ("therapist", "read", "none") else {"history"}
         data = {
             **data,
             "appointments": [
-                {key: value for key, value in item.items() if key != "history"}
+                {key: value for key, value in item.items() if key not in hidden}
                 for item in data.get("appointments") or []
             ],
         }
+        if "notes" in hidden:
+            data["requests"] = [{**item, "notes": ""} for item in data.get("requests") or []]
     # The card never needs the PIN hashes (the full backup keeps them), nor
     # the mailbox password: it only learns whether one is saved (2.4.1).
     settings = {
@@ -3806,6 +3829,11 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
     SERVICE_MARK_CHAT_READ: (
         _async_mark_chat_read, vol.Schema({vol.Required(ATTR_CHAT_ID): cv.string}), SupportsResponse.ONLY,
     ),
+    SERVICE_DELETE_WHATSAPP_MESSAGE: (
+        _async_delete_whatsapp_message,
+        vol.Schema({vol.Required(ATTR_CHAT_ID): cv.string, vol.Required("message_id"): cv.string}),
+        SupportsResponse.ONLY,
+    ),
     SERVICE_DELETE_WHATSAPP_CHATS: (
         _async_delete_whatsapp_chats,
         vol.Schema({
@@ -3964,6 +3992,7 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_SEND_CHAT_FILE: "operator",
     SERVICE_CHAT_MEDIA: "operator",
     SERVICE_MARK_CHAT_READ: "operator",
+    SERVICE_DELETE_WHATSAPP_MESSAGE: "operator",
     SERVICE_DELETE_WHATSAPP_CHATS: "manager",
     SERVICE_MARK_REQUESTS_SEEN: "operator",
     SERVICE_SEND_GUEST_SUMMARY: "operator",
