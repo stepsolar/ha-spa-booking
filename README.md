@@ -131,8 +131,11 @@ apri una pull request: `main` resta sempre installabile.
     inviati da Spa Booking (entro circa 2 giorni, il limite di WhatsApp). Al
     destinatario resta «Questo messaggio è stato eliminato»; in Spa Booking
     il messaggio resta barrato con chi l'ha eliminato e quando. Vale per i
-    messaggi inviati da questa versione in poi, con WhatsApp integrato, WAHA
-    e Gestione Hotel (dalla 0.89).
+    messaggi inviati da questa versione in poi, con WAHA e con il WhatsApp di
+    Gestione Hotel (dalla 0.89). Con WhatsApp integrato serve il programma
+    ricompilato da `bridge/` (comando `/revoke`): finché in `bin/` c'è quello
+    di prima, Spa Booking risponde «il programma WhatsApp integrato va
+    aggiornato».
 
 - **v3.28.0** — (serve il riavvio di Home Assistant)
   - **Assistente IA**: `crea_prenotazione` accetta il **prezzo concordato**

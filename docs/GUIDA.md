@@ -702,8 +702,10 @@ In Spa Booking resta barrato, con chi l'ha eliminato e quando. Lo può fare
 chiunque usi la chat. Limiti di WhatsApp: solo entro circa **2 giorni**
 dall'invio, e se il destinatario l'ha già letto (o ha visto l'anteprima nella
 notifica) non si può rimediare. Si possono eliminare i messaggi inviati dalla
-3.29 in poi, con WhatsApp integrato, WAHA o il WhatsApp di Gestione Hotel
-(dalla 0.89 di Gestione Hotel).
+3.29 in poi, con WAHA o il WhatsApp di Gestione Hotel (dalla 0.89 di
+Gestione Hotel); con WhatsApp integrato appena il suo programma sarà
+aggiornato (fino ad allora compare «il programma WhatsApp integrato va
+aggiornato»).
 
 | | |
 |---|---|
