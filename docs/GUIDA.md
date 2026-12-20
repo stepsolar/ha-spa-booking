@@ -1233,6 +1233,14 @@ che cambi vale solo per quell'utente e si conferma con **Salva menu**.
   Booking (si cambia in qualsiasi momento); i messaggi mandati a mano
   partono da dove si preme il tasto.
 
+  **Shop online** (3.30): anche i voucher del sito, le persone del sito e le
+  gift card li legge solo lo Spa Booking che manda i messaggi automatici;
+  l'altro li riceve con il collegamento. Quando ne resterà uno solo (per
+  esempio solo Gestione Hotel), premi **Scollega** (o scegli «Questo Spa
+  Booking» nei messaggi automatici): da quel momento legge lui lo shop. Il
+  collegamento con lo shop (Configurazione › Shop online) deve essere acceso
+  su quello che lo legge.
+
   **Conflitti**: se da una parte e dall'altra si prenota la stessa
   operatrice alla stessa ora, le due prenotazioni restano e una viene
   segnata come conflitto, in cima al Collegamento e nel dettaglio
@@ -1316,6 +1324,18 @@ Ogni 15 minuti (e subito a ogni ordine pagato) i nuovi codici diventano
 voucher «Sito»; all'**Entrata** del cliente il voucher risulta riscattato
 anche su WordPress. I prodotti abbinati diventano i **pacchetti** usati in
 prenotazioni, modulo del sito e promo.
+
+Acquirente e destinatario diventano clienti: dal sito spesso arriva solo
+l'email, e lo stesso nome con la stessa email è sempre la stessa scheda
+(3.30). Se per errore due Spa Booking collegati avevano letto lo stesso
+acquisto, alla lettura successiva resta un solo voucher per codice e le schede
+doppie si uniscono, senza punti dati due volte.
+
+**Prenotare con un voucher del sito** (3.30): scelto il voucher, i trattamenti
+costano **quanto pagato dal cliente**, diviso in proporzione al listino come
+nei pacchetti (es. «Relax SPA You&Me» pagato 200 €: ingresso 45,45 € e massaggio
+54,55 € a persona); se il prodotto è un pacchetto, i suoi accessori risultano
+inclusi. I prezzi restano modificabili nei Totali.
 
 | | |
 |---|---|

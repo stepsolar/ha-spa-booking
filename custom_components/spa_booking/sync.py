@@ -143,6 +143,20 @@ def new_key() -> tuple[str, str]:
     return key, hashlib.sha256(key.encode()).hexdigest()
 
 
+def _version_tuple(text: str) -> tuple[int, ...]:
+    out = []
+    for part in str(text or "").split(".")[:3]:
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out)
+
+
+def _my_version() -> str:
+    from .coordinator import INTEGRATION_VERSION
+
+    return str(INTEGRATION_VERSION or "")
+
+
 def _empty_state() -> dict[str, Any]:
     return {
         "instance": uuid.uuid4().hex,
@@ -151,6 +165,8 @@ def _empty_state() -> dict[str, Any]:
         # The other's address and key, when this side connects.
         "peer_url": "", "peer_key": "",
         "peer_instance": "",
+        # The other's Spa Booking version (3.30.0; empty: older than that).
+        "peer_version": "",
         # Which installation sends the automatic messages, and since when.
         "sender": {"who": "", "at": ""},
         # Local numbering, and what was exchanged.
@@ -240,6 +256,10 @@ class SyncEngine:
         if who:
             return who == self.instance
         return not self.connects
+
+    def peer_at_least(self, version: str) -> bool:
+        """Whether the linked Spa Booking runs ``version`` or later."""
+        return _version_tuple(str(self.state.get("peer_version") or "")) >= _version_tuple(version)
 
     def key_ok(self, provided: str) -> bool:
         stored = str(self.state.get("key_hash") or "")
@@ -500,6 +520,7 @@ class SyncEngine:
         """Answer the other side's call."""
         op = str(body.get("op") or "exchange")
         self._peer(body.get("instance"))
+        self.state["peer_version"] = str(body.get("version") or "")
         self._adopt_sender(body.get("sender"))
         now = dt_util.utcnow().isoformat(timespec="seconds")
         if op == "hello":
@@ -525,7 +546,7 @@ class SyncEngine:
         self.state["last_error"] = ""
         self._save_state()
         return {"ok": True, "instance": self.instance, "recv": int(self.state["recv_seq"]),
-                "sender": self.state.get("sender") or {}, **result}
+                "sender": self.state.get("sender") or {}, "version": _my_version(), **result}
 
     async def _async_replace(self, items: list[dict[str, Any]]) -> None:
         """Everything here becomes what came from the other side."""
@@ -567,7 +588,7 @@ class SyncEngine:
     async def _async_post(self, body: dict[str, Any]) -> dict[str, Any]:
         url = str(self.state.get("peer_url") or "").rstrip("/") + SYNC_URL
         session = async_get_clientsession(self.hass)
-        payload = {"instance": self.instance, "sender": self.state.get("sender") or {}, **body}
+        payload = {"instance": self.instance, "sender": self.state.get("sender") or {}, "version": _my_version(), **body}
         try:
             async with session.post(
                 url, json=payload, timeout=TIMEOUT,
@@ -586,6 +607,7 @@ class SyncEngine:
             raise ValidationError(str((answer or {}).get("error") or "Risposta non valida"))
         self._peer(answer.get("instance"))
         self._adopt_sender(answer.get("sender"))
+        self.state["peer_version"] = str(answer.get("version") or "")
         return answer
 
     async def async_sync(self) -> dict[str, Any]:

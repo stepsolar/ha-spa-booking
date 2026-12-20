@@ -303,6 +303,16 @@ def _email_html(text: str) -> str:
         + "</div>"
     )
 
+#: 3.30.0: the shop is read by the linked Spa Booking that sends the messages.
+SHOP_READ_ELSEWHERE = "lo shop lo legge l'altro Spa Booking (quello che manda i messaggi automatici)"
+
+
+def _person_key(client: dict[str, Any]) -> str:
+    """First and last name, folded: the same person whatever the case."""
+    words = f"{client.get('first_name') or ''} {client.get('last_name') or ''}".lower().split()
+    return " ".join(words)
+
+
 class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Store and manage every SPA booking record."""
 
@@ -886,10 +896,21 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_set_updated_data(self._data)
         self._gift_sync_if_changed()
 
+    def shop_reader(self) -> bool:
+        """Whether this Spa Booking reads the shop and the site (3.30.0).
+
+        Alone, always. Linked to another Spa Booking, only the one that sends
+        the automatic messages: two readers turned every purchase into two
+        vouchers, two pairs of clients and points given twice. The other one
+        gets the vouchers through the link.
+        """
+        engine = getattr(self, "sync", None)
+        return engine is None or engine.is_sender()
+
     def _gift_sync_if_changed(self) -> None:
         """The gift cards for the shop changed (sold, spent, deleted…): publish them."""
         settings = self._data.get(KEY_SETTINGS, {})
-        if not settings.get("wp_enabled"):
+        if not settings.get("wp_enabled") or not self.shop_reader():
             return
         # Switched off: one last sync with no cards takes them off the shop.
         signature = "off" if settings.get("wp_gift_cards") is False else json.dumps(self.wp_gift_cards_list(), sort_keys=True)
@@ -3711,6 +3732,13 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not (first or phone):
             return None
         existing = next((c for c in self.clients if phone and _same_phone(c.get("phone") or "", phone)), None)
+        if existing is None and email:
+            # 3.30.0: no phone from the shop: the same name with the same
+            # email is the same person, not a new card at every purchase.
+            wanted = _person_key({"first_name": first, "last_name": last})
+            mail = str(email).strip().lower()
+            existing = next((c for c in self.clients if str(c.get("email") or "").strip().lower() == mail
+                             and _person_key(c) == wanted), None)
         if existing is not None:
             for key, value in (("first_name", first), ("last_name", last), ("email", email)):
                 if value and not str(existing.get(key) or "").strip():
@@ -4772,6 +4800,86 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 changed += 1
         return changed
 
+    def _merge_duplicate_vouchers(self) -> int:
+        """One voucher per code (3.30.0); return how many copies went.
+
+        Two linked Spa Booking that both read the shop made two vouchers of
+        each purchase, each with its own buyer and recipient cards and the
+        buyer's points. The copy kept is the one already used (bookings,
+        redeemed), else the oldest id; the bookings of the other move to it.
+        The cards the copy made are folded into the kept ones when they are
+        the same person (same name), and the points it gave go. Under the lock.
+        """
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for voucher in self.vouchers:
+            groups.setdefault(str(voucher.get("code") or ""), []).append(voucher)
+        removed: list[dict[str, Any]] = []
+        for code, copies in groups.items():
+            if not code or len(copies) < 2:
+                continue
+            copies.sort(key=lambda v: (-len(v.get("appointment_ids") or []), v.get("status") != VOUCHER_REDEEMED,
+                                       not v.get("wp_redeemed"), str(v.get("id") or "")))
+            keeper = copies[0]
+            for dup in copies[1:]:
+                for item in dup.get("appointment_ids") or []:
+                    if item not in keeper.setdefault("appointment_ids", []):
+                        keeper["appointment_ids"].append(item)
+                if dup.get("status") == VOUCHER_REDEEMED and keeper.get("status") != VOUCHER_REDEEMED:
+                    keeper["status"] = VOUCHER_REDEEMED
+                    keeper["redeemed_at"] = dup.get("redeemed_at") or ""
+                for flag in ("wp_redeemed", "treatments_redeemed"):
+                    if dup.get(flag) and not keeper.get(flag):
+                        keeper[flag] = dup[flag]
+                for role in ("buyer_client_id", "recipient_client_id"):
+                    if not keeper.get(role) and dup.get(role):
+                        keeper[role] = dup[role]
+                removed.append(dup)
+        if not removed:
+            return 0
+        gone_ids = {v["id"] for v in removed}
+        self.vouchers[:] = [v for v in self.vouchers if v["id"] not in gone_ids]
+        kept = {v["code"]: v for v in self.vouchers}
+        # The points each copy gave, recognised by their time.
+        copy_points = {str(v.get("points_at") or "") for v in removed if v.get("points_at")}
+        clients = {c["id"]: c for c in self.clients}
+        folded: dict[str, str] = {}
+        for dup in removed:
+            keeper = kept.get(dup["code"])
+            if keeper is None:
+                continue
+            for role in ("buyer_client_id", "recipient_client_id"):
+                source, target = dup.get(role) or "", keeper.get(role) or ""
+                source, target = folded.get(source, source), folded.get(target, target)
+                if not source or not target or source == target:
+                    continue
+                duplicate, kept_client = clients.get(source), clients.get(target)
+                if duplicate is None or kept_client is None or _person_key(duplicate) != _person_key(kept_client):
+                    continue
+                for key in ("phone", "email", "notes", "birthday"):
+                    if not str(kept_client.get(key) or "").strip() and str(duplicate.get(key) or "").strip():
+                        kept_client[key] = duplicate[key]
+                kept_client.setdefault("loyalty_log", []).extend(
+                    entry for entry in duplicate.get("loyalty_log") or []
+                    if not (entry.get("kind") == "voucher" and str(entry.get("at") or "") in copy_points))
+                folded[source] = target
+        if folded:
+            for appointment in self.appointments:
+                if appointment.get("client_id") in folded:
+                    appointment["client_id"] = folded[appointment["client_id"]]
+            for request in self.requests:
+                if request.get("client_id") in folded:
+                    request["client_id"] = folded[request["client_id"]]
+            for voucher in [*self.vouchers, *self._data.get(KEY_PROMO_VOUCHERS, [])]:
+                for role in ("buyer_client_id", "recipient_client_id", "client_id"):
+                    if voucher.get(role) in folded:
+                        voucher[role] = folded[voucher[role]]
+            for contact in self._data.get(KEY_SITE_CONTACTS, []) or []:
+                if contact.get("client_id") in folded:
+                    contact["client_id"] = folded[contact["client_id"]]
+            self.clients[:] = [c for c in self.clients if c["id"] not in folded]
+        _LOGGER.warning("Voucher doppi uniti: %s copie, %s schede cliente", len(removed), len(folded))
+        return len(removed)
+
     async def async_wp_sync(self, reason: str = "") -> dict[str, Any]:
         """Read the vouchers sold on the shop and bring the list up to date.
 
@@ -4783,6 +4891,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         settings = self._data.get(KEY_SETTINGS, {})
         if not settings.get("wp_enabled"):
             return {"skipped": "collegamento spento"}
+        if not self.shop_reader():
+            return {"skipped": SHOP_READ_ELSEWHERE}
         try:
             url, secret = self._wp_settings()
             items = await wp_shop.vouchers(self._http_session(), url, secret)
@@ -4794,6 +4904,13 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         added = updated = used = 0
         fresh: list[str] = []
         async with self._lock:
+            # 3.30.0: the copies two linked readers made of one purchase. Not
+            # while the other Spa Booking is older: it still reads the shop
+            # and would make the copy again, with new cards and points.
+            engine = getattr(self, "sync", None)
+            merged = 0
+            if engine is None or not engine.active or engine.peer_at_least("3.30.0"):
+                merged = self._merge_duplicate_vouchers()
             by_code = {v["code"]: v for v in self.vouchers}
             for item in items:
                 code = str(item.get("code") or "").strip()
@@ -4868,7 +4985,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             settings = self._data[KEY_SETTINGS]
             settings["wp_last_sync"] = dt_util.utcnow().isoformat()
             settings["wp_last_error"] = ""
-            settings["wp_last_result"] = f"{len(items)} codici letti · {added} nuovi · {updated} aggiornati" + (f" ({reason})" if reason else "")
+            settings["wp_last_result"] = (
+                f"{len(items)} codici letti · {added} nuovi · {updated} aggiornati"
+                + (f" · {merged} doppioni uniti" if merged else "")
+                + (f" ({reason})" if reason else ""))
             await self._async_save()
         for voucher_id in pending:
             await self.async_wp_redeem(voucher_id)
@@ -4920,6 +5040,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         settings = self._data.get(KEY_SETTINGS, {})
         if not settings.get("wp_enabled"):
             return {"skipped": "spento"}
+        if not self.shop_reader():
+            return {"skipped": SHOP_READ_ELSEWHERE}
         off = settings.get("wp_gift_cards") is False
         if off and getattr(self, "_gift_cleared", False):
             return {"skipped": "spento"}
@@ -4985,6 +5107,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Every 15 minutes, when the shop is connected."""
         if not self._data.get(KEY_SETTINGS, {}).get("wp_enabled"):
             return {"skipped": "collegamento spento"}
+        if not self.shop_reader():
+            return {"skipped": SHOP_READ_ELSEWHERE}
         if dt_util.now().minute % 15 >= 5:
             return {"skipped": "non ora"}
         result = await self.async_wp_sync()
@@ -5124,6 +5248,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         settings = self._data.get(KEY_SETTINGS, {})
         if not settings.get("wp_enabled"):
             raise ValidationError("Collega prima il sito in Configurazione › Shop online")
+        if not self.shop_reader():
+            return {"skipped": SHOP_READ_ELSEWHERE}
         try:
             url, secret = self._wp_settings()
             payload = await wp_shop.contacts(self._http_session(), url, secret, settings.get("site_coupon_prefix", "welcome"))

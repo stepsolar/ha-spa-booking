@@ -107,8 +107,9 @@ class SpaBookingScheduler:
         coordinator = self._coordinator
 
         # 3.27.0: linked to another Spa Booking, only the side chosen in the
-        # link sends the automatic messages; this one keeps its own shop and
-        # backup only, so a guest never gets a reminder twice.
+        # link sends the automatic messages; 3.30.0: it reads the shop too
+        # (wp_shop answers «letto dall'altro» here), so this one keeps only
+        # its backup and a guest never gets a reminder, or a voucher, twice.
         engine = getattr(coordinator, "sync", None)
         if engine is not None and not engine.is_sender():
             results["messages"] = "inviati dall'altro Spa Booking"

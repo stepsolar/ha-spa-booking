@@ -54,6 +54,8 @@ jobs:
       - run: node tests/frontend/card_packages_tab_test.js custom_components/spa_booking/frontend/spa-booking-card.js
       # 3.29.0: the masseuse's note and the reception's, «Elimina per tutti».
       - run: node tests/frontend/card_notes_test.js custom_components/spa_booking/frontend/spa-booking-card.js
+      # 3.30.0: a voucher bought on the site costs what the guest paid.
+      - run: node tests/frontend/card_voucher_price_test.js custom_components/spa_booking/frontend/spa-booking-card.js
 
   bridge:
     name: WhatsApp bridge (Go)
