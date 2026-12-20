@@ -117,6 +117,26 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.30.0** — (serve il riavvio di Home Assistant)
+  - **Lo shop lo legge un solo Spa Booking**: con due Spa Booking collegati
+    (3.27) i voucher del sito, le persone del sito e le gift card li legge solo
+    quello che manda i messaggi automatici; l'altro li riceve con il
+    collegamento. Prima li leggevano tutti e due: ogni acquisto diventava due
+    voucher con lo stesso codice, quattro schede cliente e punti e WhatsApp
+    dati due volte. Da soli (per esempio quando resterà solo Gestione Hotel)
+    lo shop lo legge sempre.
+  - **Doppioni uniti da soli**: alla lettura dello shop, per ogni codice resta
+    un voucher (quello già usato in una prenotazione, se c'è); le schede
+    cliente doppie della stessa persona si uniscono, le prenotazioni passano
+    alla scheda che resta e i punti dati due volte vanno via. Non succede
+    finché l'altro Spa Booking ha una versione più vecchia della 3.30.
+  - **Clienti senza telefono**: dal sito spesso arriva solo l'email; ora lo
+    stesso nome con la stessa email è la stessa scheda.
+  - **Prezzo dei voucher del sito**: applicato in una prenotazione, il voucher
+    costa quanto pagato dal cliente, diviso fra i trattamenti in proporzione al
+    listino (come i pacchetti); se il prodotto è un pacchetto, i suoi accessori
+    risultano inclusi. I prezzi restano modificabili.
+
 - **v3.29.0** — (serve il riavvio di Home Assistant)
   - **Due note su ogni prenotazione**: **Note per l'operatrice**, che le
     arrivano su WhatsApp con l'appuntamento (nuovo, assegnato, modificato,

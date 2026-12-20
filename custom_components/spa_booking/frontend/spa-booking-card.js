@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.29.0";
+const CARD_VERSION = "3.30.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -11031,6 +11031,7 @@ class SpaBookingCard extends HTMLElement {
         extras: [...(person.extras || [])],
       });
     });
+    this._voucherPrices(voucher, persons);
     if (persons.length > 1) {
       this._form.persons = persons;
       this._form.people = persons.length;
@@ -11039,11 +11040,45 @@ class SpaBookingCard extends HTMLElement {
       this._form.people = 1;
       this._form.treatments = persons[0].treatments;
       this._form.extras = [...persons[0].extras];
+      if (persons[0].package) this._form.package = persons[0].package;
     }
     this._form.payment = { ...(this._form.payment || {}), voucher: true, voucher_code: voucher.code };
     this._form.voucher_query = "";
     this._voucherGuest(voucher);
     this._render();
+  }
+
+  /**
+   * 3.30.0: a voucher bought on the site costs what the guest paid, not the
+   * list: its price is shared among the treatments by the weight of their
+   * list prices, as for a package (2.8.9). Sold as a package, the rows are
+   * that package, so its accessories show as included.
+   */
+  _voucherPrices(voucher, persons) {
+    const paid = Number(voucher.value);
+    if (voucher.source !== "wordpress" || !(paid > 0)) return;
+    const rows = persons.flatMap((person) => this._treatmentsOf(person).filter((t) => t.treatment_id));
+    if (!rows.length) return;
+    const key = voucher.wp_product_key || "";
+    const pkg = key ? this._shopPackages().find((p) => p.key === key) : null;
+    const group = `pk${this._uid()}`;
+    if (pkg) {
+      persons.forEach((person) => {
+        this._treatmentsOf(person).forEach((treat) => { if (treat.treatment_id) { treat.package_key = key; treat.package_group = group; } });
+        person.package = { key, group, name: pkg.name };
+      });
+    }
+    const weights = rows.map((t) => Number((this._lookup.treatment.get(t.treatment_id) || {}).price) || 0);
+    const whole = weights.reduce((a, b) => a + b, 0);
+    let given = 0;
+    rows.forEach((treat, i) => {
+      const share = i === rows.length - 1
+        ? Math.round((paid - given) * 100) / 100
+        : Math.round(paid * (whole ? weights[i] / whole : 1 / rows.length) * 100) / 100;
+      given += share;
+      treat.list_price = weights[i];
+      treat.price = Math.max(0, share);
+    });
   }
 
   /**
