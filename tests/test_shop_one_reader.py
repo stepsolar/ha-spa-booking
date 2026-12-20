@@ -21,6 +21,9 @@ class _Engine:
     def peer_at_least(self, version: str) -> bool:
         return self.peer_new
 
+    def note_local(self) -> int:
+        return 0
+
 
 def _wp(coordinator):
     return [v for v in coordinator.vouchers if v.get("source") == "wordpress"]
