@@ -20024,7 +20024,7 @@ class SpaBookingCard extends HTMLElement {
         el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:bell-ring-outline" })),
         el("div", {},
           el("div", { class: "nt-ed-title" }, "Promemoria richieste da confermare"),
-          el("div", { class: "dim small" }, "Finché una richiesta non è confermata o rifiutata, la reception riceve su WhatsApp un promemoria con il riepilogo."))),
+          el("div", { class: "dim small" }, "Finché una richiesta non è confermata, la reception riceve su WhatsApp un promemoria con il riepilogo."))),
       el("label", { class: "nt-auto" },
         el("input", { type: "checkbox", checked: on, on: { change: (event) => { draft.request_reminder_enabled = event.target.checked; changed(); this._render(); } } }),
         el("span", {}, "Invia i promemoria")),
@@ -20056,7 +20056,7 @@ class SpaBookingCard extends HTMLElement {
             } catch (error) { /* shown */ }
           } } }, el("ha-icon", { icon: "mdi:send-outline" }), "Invia una prova"))) : null,
       el("div", { class: "dim small" }, numbers.length
-        ? `Arriva su WhatsApp a ${numbers.join(", ")} («WhatsApp avvisi dal sito» in Impostazioni), dalle 8 alle 22. Si ferma quando la richiesta è confermata o rifiutata.`
+        ? `Arriva su WhatsApp a ${numbers.join(", ")} («WhatsApp avvisi dal sito» in Impostazioni), dalle 8 alle 22. Si ferma quando la richiesta è confermata o eliminata.`
         : "Nessun numero in «WhatsApp avvisi dal sito» (Impostazioni): il promemoria non parte."));
   }
 

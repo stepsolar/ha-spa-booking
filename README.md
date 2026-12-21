@@ -117,6 +117,21 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.31.0** — (serve il riavvio di Home Assistant; plugin WordPress **1.9.0**)
+  - **Promemoria delle richieste da confermare** (Notifiche › Reception): ai
+    numeri di «WhatsApp avvisi dal sito» arriva un WhatsApp con il riepilogo
+    della richiesta (codice, nome, telefono, giorno, persone, trattamenti,
+    totale, note) e **entro quando rispondere**. Si scelgono il primo invio
+    (minuti dopo l'arrivo), la ripetizione (ore), la scadenza (ore prima del
+    giorno e dell'ora chiesti) e l'ultimo avviso; il testo è modificabile, con
+    anteprima e prova. Dalle 8 alle 22; si ferma alla conferma. In Lista
+    richieste: «Ricordata N volte».
+  - **Data d'arrivo dallo shop**: il plugin 1.9.0 passa la *Data d'arrivo*
+    scelta nell'ordine; compare nel voucher e, se c'è, Spa Booking crea da
+    solo una **richiesta** per quel giorno con i dati di chi ha acquistato, i
+    trattamenti del prodotto e il codice del voucher (etichetta «Shop
+    online», orario da definire).
+
 - **v3.30.0** — (serve il riavvio di Home Assistant)
   - **Lo shop lo legge un solo Spa Booking**: con due Spa Booking collegati
     (3.27) i voucher del sito, le persone del sito e le gift card li legge solo
