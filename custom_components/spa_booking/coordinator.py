@@ -4933,6 +4933,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "wp_order_id": item.get("order_id"),
                         "wp_product_key": wp_shop.product_key(item.get("product_id"), item.get("variation_id")),
                         "wp_product_name": item.get("product_name"), "expires_on": expires,
+                        "arrival_date": wp_shop.arrival_of(item),
                         "package_note": wp_shop.note_of(wp_shop.mapping_for(
                             self._data.get(KEY_SETTINGS, {}).get("wp_product_map") or {},
                             item.get("product_id"), item.get("variation_id"))),
@@ -4951,6 +4952,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 changed = False
                 if expires and voucher.get("expires_on") != expires:
                     voucher["expires_on"] = expires
+                    changed = True
+                arrival = wp_shop.arrival_of(item)
+                if arrival and voucher.get("arrival_date") != arrival:
+                    voucher["arrival_date"] = arrival
                     changed = True
                 if item.get("used") and not voucher.get("wp_redeemed"):
                     voucher["wp_redeemed"] = True
@@ -5002,9 +5007,72 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     register_recipient=True, by="Shop online")
             except ValidationError as err:
                 _LOGGER.info("Voucher %s: clienti e punti non registrati: %s", voucher_id, err)
+        requests = await self._async_arrival_requests()
         gift = await self.async_wp_gift_sync(reason=reason)
         return {"read": len(items), "added": added, "updated": updated, "used_on_site": used, "retried": len(pending),
-                "gift_cards": gift}
+                "gift_cards": gift, "requests": requests}
+
+    async def _async_arrival_requests(self) -> int:
+        """A request for each shop voucher with an arrival date (3.31.0).
+
+        The buyer chose the day on the shop («Data d'arrivo»): the request is
+        written with her data, the paired treatments of each person from the
+        opening time one after the other («orario da definire»), and the
+        voucher's code, so confirming it uses the voucher. Only for a voucher
+        still active, not booked, with the day still ahead and no request yet.
+        """
+        today = dt_util.now().date().isoformat()
+        settings = self._data.get(KEY_SETTINGS, {})
+        opening = str(settings.get("web_open_time") or "") or "10:00"
+        durations = {t["id"]: int(t.get("duration_min") or 60) for t in self.treatments}
+        active = {t["id"] for t in self.treatments if t.get("active")}
+        packages = {p["key"] for p in self.shop_packages()}
+        asked = {str(r.get("voucher_code") or "") for r in self.requests}
+        made = 0
+        for voucher in list(self.vouchers):
+            day = str(voucher.get("arrival_date") or "")
+            if (voucher.get("source") != "wordpress" or not day or voucher.get("request_id")
+                    or voucher.get("status") != VOUCHER_ACTIVE or voucher.get("appointment_ids")
+                    or day < today or voucher["code"] in asked):
+                continue
+            people = [p for p in voucher.get("people") or []
+                      if [t for t in p.get("treatment_ids") or [] if t in active]]
+            if not people:
+                continue
+            key = str(voucher.get("wp_product_key") or "")
+            entries: list[dict[str, Any]] = []
+            for index, person in enumerate(people):
+                start = datetime.strptime(opening, "%H:%M")
+                for treatment_id in [t for t in person.get("treatment_ids") or [] if t in active]:
+                    entries.append({
+                        "treatment_id": treatment_id, "time": start.strftime("%H:%M"), "person": index,
+                        "extras": list(person.get("extras") or []),
+                        **({"package_key": key, "package_group": voucher["id"][-12:]} if key in packages else {}),
+                    })
+                    start += timedelta(minutes=durations.get(treatment_id, 60))
+            buyer = str(voucher.get("buyer_name") or "").strip().split(" ", 1)
+            client_id = voucher.get("buyer_client_id") or None
+            if client_id and not any(c["id"] == client_id for c in self.clients):
+                client_id = None
+            note = (f"Dallo shop online: ordine {voucher.get('wp_order_id') or '—'}, voucher {voucher['code']}"
+                    f" ({voucher.get('wp_product_name') or 'prodotto'}). Data d'arrivo scelta dal cliente:"
+                    " orario da definire.")
+            try:
+                request = await self.async_create_request(
+                    client_id=client_id, first_name=buyer[0] if buyer and buyer[0] else "Cliente shop",
+                    last_name=buyer[1] if len(buyer) > 1 else "", phone=str(voucher.get("buyer_phone") or ""),
+                    email=str(voucher.get("buyer_email") or ""), date=day, people=len(people), entries=entries,
+                    notes=note, voucher_code=voucher["code"], source=REQUEST_SOURCE_WEB,
+                    origin="Shop online", voucher_id=voucher["id"], acknowledge=False)
+            except (ValidationError, NotFoundError) as err:
+                _LOGGER.info("Voucher %s: richiesta non creata: %s", voucher["code"], err)
+                continue
+            async with self._lock:
+                voucher["request_id"] = request["id"]
+                await self._async_save()
+            asked.add(voucher["code"])
+            made += 1
+        return made
 
     def wp_gift_cards_list(self) -> list[dict[str, Any]]:
         """The gift cards sold here that the shop accepts (3.18.0).
@@ -6327,6 +6395,9 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         therapist_preference: str = "",
         partner: str | None = None,
         marketing: bool = False,
+        origin: str = "",
+        voucher_id: str = "",
+        acknowledge: bool = True,
     ) -> dict[str, Any]:
         """Take a guest's appointment request and acknowledge it on WhatsApp.
 
@@ -6494,9 +6565,11 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "seen": source != REQUEST_SOURCE_WEB,
                     "created_at": dt_util.utcnow().isoformat(),
                     "created_by": user_id,
-                    "created_by_name": "Sito web"
+                    "created_by_name": origin or ("Sito web"
                     if source == REQUEST_SOURCE_WEB
-                    else acting_person()[1],
+                    else acting_person()[1]),
+                    # 3.31.0: made from a shop voucher with its arrival date.
+                    "voucher_id": voucher_id,
                 }
             )
             self.requests.append(request)
@@ -6505,7 +6578,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._site_contacts_refresh_web()
             await self._async_save()
 
-        await self._maybe_send_request_message(request)
+        if acknowledge:
+            await self._maybe_send_request_message(request)
         await self._notify_web_request(request)
         return self.request_payload(request)
 
@@ -7155,9 +7229,12 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             f"{entry.get('time') or '--:--'} {entry.get('treatment_name') or 'Trattamento'}"
             for entry in entries
         ) or "nessun trattamento"
+        shop = request.get("created_by_name") == "Shop online"
         message = (
-            "Nuova richiesta dal sito\n"
-            f"{payload.get('code') or '—'} · {name} · {phone}\n"
+            ("Nuova richiesta dallo shop online" + (f" (voucher {request.get('voucher_code')})"
+                                                    if request.get("voucher_code") else "") + "\n"
+             if shop else "Nuova richiesta dal sito\n")
+            + f"{payload.get('code') or '—'} · {name} · {phone}\n"
             f"{when} · {slots}"
         )
         await self._send_web_notice(targets, message)
@@ -12329,6 +12406,142 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "failed": sum(1 for r in results if not r.get("sent")),
             "results": results,
         }
+
+    # ------------------------------------------------ 3.31.0 request reminders
+
+    def request_deadline(self, request: dict[str, Any]) -> tuple[datetime | None, datetime | None]:
+        """When the request asks to start, and by when it must be answered."""
+        day = _norm_date(request.get("date"))
+        if not day:
+            return None, None
+        times = sorted(str(e.get("time") or "") for e in request.get("entries") or [] if e.get("time"))
+        clock = times[0] if times else "00:00"
+        try:
+            start = dt_util.as_local(datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M").replace(
+                tzinfo=dt_util.DEFAULT_TIME_ZONE))
+        except ValueError:
+            return None, None
+        hours = int(self._data.get(KEY_SETTINGS, {}).get("request_deadline_hours", 24) or 0)
+        return start, start - timedelta(hours=hours)
+
+    def format_request_reminder(self, request: dict[str, Any], template: str | None = None) -> str:
+        """The reception's reminder of a request to confirm, with its summary."""
+        settings = self._data.get(KEY_SETTINGS, {})
+        payload = self.request_payload(request)
+        client = payload.get("client") or {}
+        entries = payload.get("entries") or []
+        people = int(payload.get("people") or 1)
+        lines = []
+        for entry in sorted(entries, key=lambda e: (e.get("person") or 0, e.get("time") or "")):
+            who = f"P{int(entry.get('person') or 0) + 1} " if people > 1 else ""
+            lines.append(f"• {who}{entry.get('time') or '--:--'} {entry.get('treatment_name') or 'Trattamento'}")
+        total = sum(float(e.get("price") or 0) for e in entries)
+        _start, deadline = self.request_deadline(request)
+        values = {
+            "{codice}": str(payload.get("code") or ""),
+            "{nome}": str(client.get("full_name") or "ospite"),
+            "{telefono}": str(client.get("phone") or "senza telefono"),
+            "{data}": self._day_label(payload.get("date") or ""),
+            "{ora}": min((e.get("time") or "" for e in entries), default=""),
+            "{persone}": f"{people} {'persona' if people == 1 else 'persone'}",
+            "{trattamenti}": "\n".join(lines) or "nessun trattamento",
+            "{totale}": _money_text(total) if total else "—",
+            "{note}": f"Note: {payload['notes']}" if payload.get("notes") else "",
+            "{voucher}": str(payload.get("voucher_code") or ""),
+            "{origine}": str(payload.get("created_by_name") or ("Sito web" if payload.get("source") == REQUEST_SOURCE_WEB else "Reception")),
+            "{entro}": (f"{self._day_label(deadline.date().isoformat())} ore {deadline.strftime('%H:%M')}"
+                        if deadline else "—"),
+        }
+        text = str(template if template is not None else settings.get("request_reminder_message") or "")
+        for key, value in values.items():
+            text = text.replace(key, value)
+        # A line left empty by a missing value («{note}», «{voucher}») goes.
+        return "\n".join(line.rstrip() for line in text.split("\n")
+                         if line.strip() not in ("", "Voucher:", "Note:")).strip()
+
+    def _day_label(self, day: str) -> str:
+        try:
+            value = datetime.strptime(str(day)[:10], "%Y-%m-%d")
+        except ValueError:
+            return str(day or "")
+        names = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+        return f"{names[value.weekday()]} {value.strftime('%d/%m')}"
+
+    def _request_reminder_due(self, request: dict[str, Any], now: datetime) -> str:
+        """"" or why a reminder goes now: «first», «again», «last»."""
+        settings = self._data.get(KEY_SETTINGS, {})
+        if request.get("status") != REQUEST_PENDING:
+            return ""
+        start, deadline = self.request_deadline(request)
+        if start is None or now >= start:
+            return ""
+        created = dt_util.parse_datetime(str(request.get("created_at") or ""))
+        last = dt_util.parse_datetime(str(request.get("reminded_at") or ""))
+        count = int(request.get("reminders") or 0)
+        last_hours = int(settings.get("request_reminder_last_hours", 3) or 0)
+        if (last_hours and deadline is not None and not request.get("reminder_final")
+                and now >= deadline - timedelta(hours=last_hours)
+                and (last is None or now - last >= timedelta(minutes=30))):
+            return "last"
+        if count == 0:
+            first = int(settings.get("request_reminder_first_min", 30) or 30)
+            return "first" if created is None or now - created >= timedelta(minutes=first) else ""
+        every = int(settings.get("request_reminder_every_hours", 24) or 0)
+        if every and last is not None and now - last >= timedelta(hours=every):
+            return "again"
+        return ""
+
+    async def async_request_reminders_tick(self, now: datetime | None = None) -> dict[str, Any]:
+        """Remind the reception of the requests still to confirm (3.31.0)."""
+        settings = self._data.get(KEY_SETTINGS, {})
+        if not settings.get("request_reminder_enabled", True):
+            return {"skipped": "spento"}
+        targets = notify_numbers(settings.get("web_notify_whatsapp"))
+        if not targets:
+            return {"skipped": "nessun numero della reception"}
+        now = dt_util.as_local(now or dt_util.now())
+        # Not at night: the reception is told from 8 to 22.
+        if now.hour < 8 or now.hour >= 22:
+            return {"skipped": "notte"}
+        sent = 0
+        for request in list(self.requests):
+            why = self._request_reminder_due(request, now)
+            if not why:
+                continue
+            text = self.format_request_reminder(request)
+            if why == "last":
+                text = "⚠️ Ultimo avviso\n" + text
+            if await self._send_web_notice(targets, text):
+                async with self._lock:
+                    request["reminders"] = int(request.get("reminders") or 0) + 1
+                    request["reminded_at"] = now.isoformat()
+                    if why == "last":
+                        request["reminder_final"] = True
+                    await self._async_save()
+                sent += 1
+        return {"sent": sent}
+
+    async def async_request_reminder_action(self, action: str, request_id: str = "", template: str | None = None,
+                                            phone: str = "") -> dict[str, Any]:
+        """The card's preview and test of the reminder (3.31.0)."""
+        pending = [r for r in self.requests if r.get("status") == REQUEST_PENDING]
+        request = next((r for r in self.requests if r["id"] == request_id), None) if request_id else None
+        if request is None:
+            request = (sorted(pending, key=lambda r: str(r.get("date") or ""))[0] if pending else None)
+        if request is None:
+            request = _norm_request({
+                "id": "req_esempio", "code": "R7K2Q", "client_id": "", "date": (dt_util.now().date() + timedelta(days=3)).isoformat(),
+                "people": 2, "notes": "Anniversario", "status": REQUEST_PENDING, "source": REQUEST_SOURCE_WEB,
+                "entries": [{"treatment_id": t["id"], "time": "15:00", "person": i}
+                            for i, t in enumerate([t for t in self.treatments if t.get("active")][:1] * 2)],
+            })
+        text = self.format_request_reminder(request, template)
+        if action == "test":
+            targets = notify_numbers(phone) or notify_numbers(self._data.get(KEY_SETTINGS, {}).get("web_notify_whatsapp"))
+            if not targets:
+                raise ValidationError("Scrivi un numero per la prova o i numeri della reception")
+            return {"text": text, "sent": await self._send_web_notice(targets, text)}
+        return {"text": text}
 
     async def async_operator_day_tick(self) -> dict[str, Any]:
         """Send the operators' day once a day at ``op_day_time``.

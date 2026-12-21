@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Spa Booking Connector
  * Description: Collega il sito a Spa Booking: voucher venduti con «Buoni PDF» (riscattati in spa), iscritti alla newsletter, clienti dello shop, codici sconto della newsletter, gift card di Spa Booking usabili nello shop, modifica dei prodotti e ordini dello shop, stile dello shop e delle schede prodotto.
- * Version: 1.8.0
+ * Version: 1.9.0
  * Author: Spa Booking
  * Requires PHP: 7.4
  * Text Domain: spa-booking-connector
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Spa_Booking_Connector {
-	const VERSION   = '1.8.0';
+	const VERSION   = '1.9.0';
 	const OPTION    = 'spa_booking_connector';
 	const NAMESPACE = 'spa-booking/v1';
 
@@ -524,6 +524,8 @@ final class Spa_Booking_Connector {
 						'recipient_name'  => self::labelled( $item->get_meta( self::meta( 'recipient_name' ) ) ),
 						'recipient_email' => self::labelled( $item->get_meta( self::meta( 'recipient_email' ) ) ),
 						'message'         => self::labelled( $item->get_meta( self::meta( 'recipient_message' ) ) ),
+						// 1.9.0: the «Data d'arrivo» the buyer chose (a field of «Buoni PDF»).
+						'arrival_date'    => self::arrival( $item ),
 						'used'            => $state['used'],
 						'used_at'         => $state['used_at'],
 					);
@@ -939,6 +941,27 @@ final class Spa_Booking_Connector {
 			}
 		}
 		return array( 'used' => $is, 'used_at' => $is ? (string) get_post_meta( $post_id, self::meta( 'used_time' ), true ) : '' );
+	}
+
+	/**
+	 * 1.9.0: the «Data d'arrivo» of an order item, as «Buoni PDF» saves it
+	 * (`_woo_vou_recipient_data_di_arrivo_1` → «28/12/2026»); "" when none.
+	 */
+	private static function arrival( $item ) {
+		foreach ( $item->get_meta_data() as $meta ) {
+			$data = $meta->get_data();
+			$key  = strtolower( (string) ( $data['key'] ?? '' ) );
+			if ( '' === $key || '_' !== $key[0] ) {
+				continue;
+			}
+			if ( false !== strpos( $key, 'arrivo' ) || false !== strpos( $key, 'arrival' ) ) {
+				$value = trim( self::labelled( $data['value'] ?? '' ) );
+				if ( '' !== $value ) {
+					return $value;
+				}
+			}
+		}
+		return '';
 	}
 
 	private static function labelled( $value ) {

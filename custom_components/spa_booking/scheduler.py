@@ -138,6 +138,8 @@ class SpaBookingScheduler:
         await self._job(results, "wp_shop", coordinator.async_wp_tick)
         # The daily backup on Google Drive (2.8.0).
         await self._job(results, "gdrive_backup", coordinator.async_gdrive_tick)
+        # 3.31.0: the requests still to confirm, reminded to the reception.
+        await self._job(results, "request_reminders", coordinator.async_request_reminders_tick)
 
         settings = self._settings
         if in_quiet_hours(

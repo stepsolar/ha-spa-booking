@@ -997,6 +997,25 @@ striscia dei giorni. Nella vista Mese il primo tocco sceglie il giorno e
   | | |
   |---|---|
   | ![Messaggi alle operatrici](anteprime/121-messaggi-operatrici.png) | ![Sul telefono](anteprime/122-messaggi-operatrici-telefono.png) |
+- **Reception** (3.31): il **promemoria delle richieste da confermare**.
+  Finché una richiesta non è confermata (o eliminata), i numeri di «WhatsApp
+  avvisi dal sito» (Impostazioni) ricevono un promemoria con il riepilogo:
+  codice, nome e telefono, giorno, persone, trattamenti, totale indicativo,
+  note e **entro quando rispondere**. Si sceglie:
+  - dopo quanti minuti parte il **primo** (30 = mezz'ora dopo l'arrivo);
+  - ogni quante ore si **ripete** (24 = una volta al giorno; 0 = mai);
+  - **entro quando rispondere**, in ore prima del giorno e dell'ora chiesti
+    (24 = richiesta per sabato alle 15:00 → entro venerdì alle 15:00);
+  - l'**ultimo avviso** («⚠️ Ultimo avviso»), ore prima di quella scadenza.
+
+  Il testo si cambia con i segnaposto ({codice}, {nome}, {telefono}, {data},
+  {ora}, {persone}, {trattamenti}, {totale}, {note}, {voucher}, {origine},
+  {entro}); *Anteprima* lo mostra con la prossima richiesta vera, *Invia una
+  prova* lo manda al numero di prova. Parte dalle 8 alle 22 e, con due Spa
+  Booking collegati, da quello che manda i messaggi automatici. In Lista
+  richieste ogni richiesta mostra «Ricordata N volte».
+
+  ![Promemoria richieste](anteprime/172-promemoria-richieste.png)
 - **Report**: destinatari del report mensile, invio immediato e anteprima.
 - **Ingressi SPA**: il minimo di persone alla SPA, l'avviso alla reception e
   la proposta di un altro giorno agli ospiti (sotto).
@@ -1307,7 +1326,7 @@ Booking da soli.
    newsletter (Clienti › Sito); la **1.3.0** permette di modificare i
    prodotti da Spa Booking; la **1.4.0** aggiunge stato e disponibilità dei
    prodotti e gli ordini; la **1.5.0** lo *Stile shop* (vedi sotto); la **1.6.0** le varianti attive o
-   disattivate.
+   disattivate; la **1.9.0** la *Data d'arrivo* degli ordini.
 2. In Configurazione › Shop online scrivi l'indirizzo del sito, premi
    **Nuova chiave** e copia chiave e indirizzo di notifica in WordPress ›
    WooCommerce › Spa Booking.
@@ -1330,6 +1349,21 @@ l'email, e lo stesso nome con la stessa email è sempre la stessa scheda
 (3.30). Se per errore due Spa Booking collegati avevano letto lo stesso
 acquisto, alla lettura successiva resta un solo voucher per codice e le schede
 doppie si uniscono, senza punti dati due volte.
+
+**Data d'arrivo dallo shop** (3.31, plugin **1.9.0**): se nell'ordine il
+cliente ha scelto la *Data d'arrivo*, la data compare nel voucher e Spa
+Booking crea **da solo una richiesta** per quel giorno, con i dati di chi ha
+acquistato, le persone e i trattamenti del prodotto abbinato (dall'orario di
+apertura, uno dopo l'altro: l'orario è da definire) e il codice del voucher,
+così confermandola il voucher risulta usato. In Lista richieste ha l'etichetta
+**Shop online**; la reception riceve l'avviso e poi i promemoria. All'acquirente
+non parte il messaggio «richiesta ricevuta» (l'orario non l'ha scelto lui). La
+richiesta si crea una volta sola, solo per un voucher ancora attivo, non
+prenotato e con la data non passata.
+
+| | |
+|---|---|
+| ![Data d'arrivo nel voucher](anteprime/173-voucher-data-arrivo.png) | ![La richiesta dallo shop](anteprime/174-richiesta-dallo-shop.png) |
 
 **Prenotare con un voucher del sito** (3.30): scelto il voucher, i trattamenti
 costano **quanto pagato dal cliente**, diviso in proporzione al listino come

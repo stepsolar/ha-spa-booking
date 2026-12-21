@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.30.0";
+const CARD_VERSION = "3.31.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -310,6 +310,8 @@ const NOTIFY_SAVE_KEYS = [
   ...OPERATOR_MESSAGES.map((m) => m.key),
   "report_telegram_chats", "report_whatsapp_chat", "report_per_operator", "telegram_config_entry_id",
   "op_day_enabled", "op_day_when", "op_day_time", "op_day_notes", "op_day_spa", "op_day_skip",
+  "request_reminder_enabled", "request_reminder_message", "request_reminder_first_min",
+  "request_reminder_every_hours", "request_deadline_hours", "request_reminder_last_hours",
 ];
 
 // Icons that fit a spa accessory, offered with one tap in its popup.
@@ -11966,6 +11968,10 @@ class SpaBookingCard extends HTMLElement {
             : `${state === "scaduto" ? "Scaduto il" : "Valido fino al"} ${this._dateIt(voucher.expires_on)}`),
         el("span", {}, el("ha-icon", { icon: "mdi:pencil" }),
           voucher.source === "wordpress" ? `Shop online${voucher.wp_order_id ? ` · ordine #${voucher.wp_order_id}` : ""}` : `Creato da ${voucher.created_by_name || "—"}`),
+        // 3.31.0: the «Data d'arrivo» chosen on the shop, and its request.
+        voucher.arrival_date ? el("span", { class: "ticket-arrival" }, el("ha-icon", { icon: "mdi:calendar-check-outline" }),
+          `Data d'arrivo: ${this._dateIt(voucher.arrival_date)}`,
+          voucher.request_id ? this._voucherRequestLink(voucher.request_id) : null) : null,
         voucher.source === "wordpress" && voucher.message ? el("span", {}, el("ha-icon", { icon: "mdi:heart-outline" }), `«${voucher.message}»`) : null,
         voucher.package_note ? el("span", {}, el("ha-icon", { icon: "mdi:package-variant" }), `Incluso: ${voucher.package_note}`) : null,
         voucher.source === "wordpress" && state === "riscattato"
@@ -13254,7 +13260,7 @@ class SpaBookingCard extends HTMLElement {
       el("div", { class: "stat" }, el("span", { class: "stat-label" }, "Dal sito"), el("span", { class: "stat-value" }, String(fromWeb))),
       el("div", { class: "stat" }, el("span", { class: "stat-label" }, "Confermate"), el("span", { class: "stat-value" }, String(done.length)))));
 
-    const source = (req) => ({
+    const source = (req) => (req.created_by_name === "Shop online" ? ["info", "mdi:storefront-outline", "Shop online"] : {
       web: ["info", "mdi:web", "Sito"],
       whatsapp: ["ok", "mdi:whatsapp", "WhatsApp"],
     }[req.source] || ["", "mdi:account-tie-outline", "Reception"]);
@@ -13289,6 +13295,9 @@ class SpaBookingCard extends HTMLElement {
             el("div", { class: "req-name" }, name, " ",
               el("span", { class: `pill ${tone}` }, el("ha-icon", { icon }), label),
               req.source === "web" && req.seen === false ? el("span", { class: "pill warn" }, "Nuova") : null,
+              // 3.31.0: how many times the reception was reminded of it.
+              req.reminders && !req.is_confirmed ? el("span", { class: "pill warn", title: req.reminded_at ? `Ultimo promemoria ${this._waTime(req.reminded_at)}` : "" },
+                el("ha-icon", { icon: "mdi:bell-ring-outline" }), `Ricordata ${req.reminders === 1 ? "1 volta" : `${req.reminders} volte`}`) : null,
               req.partner_id && this._partnerName(req.partner_id)
                 ? el("span", { class: "pill ok", title: "Arrivata dal link di un partner" },
                     el("ha-icon", { icon: "mdi:handshake-outline" }), this._partnerName(req.partner_id))
@@ -19593,6 +19602,7 @@ class SpaBookingCard extends HTMLElement {
     const tabs = [
       ["ospiti", "mdi:message-text-outline", "Messaggi agli ospiti"],
       ["operatrici", "mdi:hand-heart", "Operatrici"],
+      ["reception", "mdi:bell-ring-outline", "Reception"],
       ["report", "mdi:chart-box-outline", "Report"],
       ["ingressi", "mdi:account-group-outline", "Ingressi SPA"],
       ["collegamenti", "mdi:connection", "Collegamenti"],
@@ -19607,6 +19617,7 @@ class SpaBookingCard extends HTMLElement {
 
     if (tab === "ospiti") wrap.appendChild(this._notifyGuestMessages(draft));
     if (tab === "operatrici") wrap.appendChild(this._notifyOperators(draft));
+    if (tab === "reception") wrap.appendChild(this._requestReminderPanel(draft, () => this._notifySyncSave()));
     if (tab === "report") wrap.appendChild(this._notifyReport(draft));
     if (tab === "ingressi") wrap.appendChild(this._lowSpaPanel(draft, () => this._notifySyncSave()));
     if (tab === "collegamenti") wrap.appendChild(this._notifyConnections(draft, settings));
@@ -19972,6 +19983,83 @@ class SpaBookingCard extends HTMLElement {
   }
 
   /** «Pochi ingressi alla SPA» (3.16.0): the desk is told the day before. */
+  /** The request a shop voucher became (3.31.0): a link to Lista richieste. */
+  _voucherRequestLink(requestId) {
+    const req = (this._data.requests || []).find((r) => r.id === requestId);
+    if (!req) return null;
+    return el("a", { href: "#", class: "ticket-req", on: { click: (event) => {
+      event.preventDefault(); this._goTab("nuovo"); this._nuovoTab = "lista"; this._render();
+    } } }, ` · richiesta ${req.code || ""}${req.status === "pending" ? " da confermare" : ""}`);
+  }
+
+  /**
+   * Notifiche › Reception (3.31.0): the reminder of the requests still to
+   * confirm, with its summary, sent to the reception's numbers.
+   */
+  _requestReminderPanel(draft, changed) {
+    const on = draft.request_reminder_enabled !== false;
+    const numbers = String((this._data.settings || {}).web_notify_whatsapp || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+    const num = (key, fallback, min, max) => el("input", { class: "input", type: "number", min: String(min), max: String(max), step: "1",
+      value: draft[key] != null ? draft[key] : fallback,
+      on: { input: (event) => { draft[key] = event.target.value; changed(); } } });
+    const deadline = Number(draft.request_deadline_hours != null ? draft.request_deadline_hours : 24);
+    const chips = [["{codice}", "Codice"], ["{nome}", "Nome e cognome"], ["{telefono}", "Telefono"], ["{data}", "Giorno chiesto"],
+      ["{ora}", "Primo orario"], ["{persone}", "Persone"], ["{trattamenti}", "Un trattamento per riga"], ["{totale}", "Totale indicativo"],
+      ["{note}", "Note (la riga sparisce se vuota)"], ["{voucher}", "Codice voucher"], ["{origine}", "Sito, Shop online, Reception…"],
+      ["{entro}", "Scadenza per rispondere"]];
+    const area = el("textarea", { class: "input nt-text", rows: "8", style: "min-height:200px",
+      on: { input: (event) => { draft.request_reminder_message = event.target.value; changed(); } } },
+      draft.request_reminder_message || "");
+    const preview = el("div", { class: "nt-phone" }, el("div", { class: "nt-bubble" },
+      this._reqReminderPreview || "Premi «Anteprima» per vedere il messaggio con la prossima richiesta da confermare."));
+    const show = async () => {
+      try {
+        const r = await this._service("request_reminder", { action: "preview", message: draft.request_reminder_message || "" });
+        this._reqReminderPreview = r.text || "";
+      } catch (error) { this._reqReminderPreview = String(error.message || error); }
+      this._render();
+    };
+    return el("div", { class: "cfg-box nt-panel" },
+      el("div", { class: "nt-panel-head" },
+        el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:bell-ring-outline" })),
+        el("div", {},
+          el("div", { class: "nt-ed-title" }, "Promemoria richieste da confermare"),
+          el("div", { class: "dim small" }, "Finché una richiesta non è confermata, la reception riceve su WhatsApp un promemoria con il riepilogo."))),
+      el("label", { class: "nt-auto" },
+        el("input", { type: "checkbox", checked: on, on: { change: (event) => { draft.request_reminder_enabled = event.target.checked; changed(); this._render(); } } }),
+        el("span", {}, "Invia i promemoria")),
+      on ? el("div", { class: "grid-2" },
+        NOTIFY_FIELD("Primo promemoria dopo (minuti)", num("request_reminder_first_min", 30, 5, 1440), "Da quando la richiesta è arrivata."),
+        NOTIFY_FIELD("Poi ogni (ore)", num("request_reminder_every_hours", 24, 0, 168), "0 = solo il primo e l'ultimo."),
+        NOTIFY_FIELD("Rispondere entro (ore prima)", num("request_deadline_hours", 24, 0, 336),
+          `Ore prima del giorno e dell'ora chiesti: ${deadline ? `es. richiesta per sabato alle 15:00 → entro ${deadline >= 24 && deadline % 24 === 0 ? `${deadline / 24 === 1 ? "venerdì" : `${deadline / 24} giorni prima`} alle 15:00` : `${deadline} ore prima`}` : "fino all'ora chiesta"}.`),
+        NOTIFY_FIELD("Ultimo avviso (ore prima della scadenza)", num("request_reminder_last_hours", 3, 0, 72), "«⚠️ Ultimo avviso». 0 = nessuno.")) : null,
+      on ? el("div", { class: "field" }, el("span", {}, "Testo del promemoria"), area,
+        el("div", { class: "nt-chips" }, chips.map(([chip, title]) => el("button", {
+          type: "button", class: "nt-chip", title,
+          on: { click: () => {
+            const at = area.selectionStart != null ? area.selectionStart : area.value.length;
+            area.value = area.value.slice(0, at) + chip + area.value.slice(area.selectionEnd || at);
+            draft.request_reminder_message = area.value; changed();
+          } },
+        }, chip)))) : null,
+      on ? el("div", { class: "field" }, el("span", {}, "Anteprima"), preview,
+        el("div", { class: "row" },
+          el("button", { class: "btn", type: "button", on: { click: show } }, el("ha-icon", { icon: "mdi:eye" }), "Anteprima"),
+          el("button", { class: "btn", type: "button", disabled: this._busy, on: { click: async () => {
+            const phone = draft.notify_test_phone || "";
+            try {
+              const r = await this._call("request_reminder", { action: "test", message: draft.request_reminder_message || "", phone });
+              this._reqReminderPreview = r.text || "";
+              this._message = { kind: "ok", text: r.sent ? "Prova inviata." : "Prova non inviata: controlla WhatsApp." };
+              this._render();
+            } catch (error) { /* shown */ }
+          } } }, el("ha-icon", { icon: "mdi:send-outline" }), "Invia una prova"))) : null,
+      el("div", { class: "dim small" }, numbers.length
+        ? `Arriva su WhatsApp a ${numbers.join(", ")} («WhatsApp avvisi dal sito» in Impostazioni), dalle 8 alle 22. Si ferma quando la richiesta è confermata o eliminata.`
+        : "Nessun numero in «WhatsApp avvisi dal sito» (Impostazioni): il promemoria non parte."));
+  }
+
   _lowSpaPanel(draft, changed) {
     const on = draft.low_spa_alert !== false;
     const minimum = Number(draft.low_spa_min || 3);
