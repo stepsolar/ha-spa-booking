@@ -2992,3 +2992,30 @@ delete_whatsapp_message:
       required: true
       selector:
         text:
+
+request_reminder:
+  name: Promemoria richieste da confermare
+  description: >-
+    Il promemoria WhatsApp alla reception di una richiesta ancora da
+    confermare (3.31.0): anteprima o prova a un numero.
+  fields:
+    action:
+      name: Azione
+      required: true
+      selector:
+        select:
+          options: ["preview", "test"]
+    request_id:
+      name: Richiesta
+      description: Vuoto = la prossima richiesta da confermare, o un esempio.
+      selector:
+        text:
+    message:
+      name: Testo da provare
+      selector:
+        text:
+          multiline: true
+    phone:
+      name: Telefono della prova
+      selector:
+        text:

@@ -141,6 +141,7 @@ SERVICE_LOYALTY_ADJUST = "loyalty_adjust"
 SERVICE_VOUCHER_CLIENTS = "voucher_clients"
 SERVICE_SITE_CLIENT = "site_client"
 SERVICE_OPERATOR_DAY = "operator_day"
+SERVICE_REQUEST_REMINDER = "request_reminder"
 SERVICE_SAVE_PARTNER = "save_partner"
 SERVICE_PARTNER_POINTS_ADJUST = "partner_points_adjust"
 SERVICE_SET_APPOINTMENT_PARTNER = "set_appointment_partner"
@@ -283,6 +284,7 @@ ALL_SERVICES = (
     SERVICE_VOUCHER_CLIENTS,
     SERVICE_SITE_CLIENT,
     SERVICE_OPERATOR_DAY,
+    SERVICE_REQUEST_REMINDER,
     SERVICE_SAVE_PARTNER,
     SERVICE_PARTNER_POINTS_ADJUST,
     SERVICE_SET_APPOINTMENT_PARTNER,
@@ -2377,6 +2379,25 @@ async def _async_sync(call: ServiceCall) -> ServiceResponse:
     return {"status": engine.status()}
 
 
+#: 3.31.0: the reminder of a request to confirm: preview, test.
+REQUEST_REMINDER_SCHEMA = vol.Schema(
+    {
+        vol.Required("action"): vol.In(["preview", "test"]),
+        vol.Optional("request_id", default=""): cv.string,
+        vol.Optional("message"): vol.Any(cv.string, None),
+        vol.Optional("phone", default=""): cv.string,
+    },
+    extra=vol.PREVENT_EXTRA,
+)
+
+
+async def _async_request_reminder(call: ServiceCall) -> ServiceResponse:
+    """Preview or try the reception's reminder of a request to confirm."""
+    data = call.data
+    return await _coordinator(call).async_request_reminder_action(
+        data["action"], data["request_id"], data.get("message"), data["phone"])
+
+
 async def _async_low_spa(call: ServiceCall) -> ServiceResponse:
     """Few people at the spa on a day: look, propose another day, move (3.17.0)."""
     coordinator = _coordinator(call)
@@ -3649,6 +3670,7 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
     SERVICE_VOUCHER_CLIENTS: (_async_voucher_clients, VOUCHER_CLIENTS_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SITE_CLIENT: (_async_site_client, SITE_CLIENT_SCHEMA, SupportsResponse.ONLY),
     SERVICE_OPERATOR_DAY: (_async_operator_day, OPERATOR_DAY_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_REQUEST_REMINDER: (_async_request_reminder, REQUEST_REMINDER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SAVE_PARTNER: (_async_save_partner, SAVE_PARTNER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_DELETE_PARTNER: (_async_delete_partner, DELETE_PARTNER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_IMPORT_PARTNERS: (_async_import_partners, IMPORT_PARTNERS_SCHEMA, SupportsResponse.ONLY),

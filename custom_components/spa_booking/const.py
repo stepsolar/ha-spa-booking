@@ -849,6 +849,19 @@ DEFAULT_VOUCHER_POINTS_MESSAGE: Final = "\n".join(
 )
 
 #: 3.26.0: to each operator, her massages of the day (Notifiche › Operatrici).
+#: 3.31.0: the reception's reminder of a request still to confirm.
+DEFAULT_REQUEST_REMINDER_MESSAGE: Final = "\n".join(
+    [
+        "⏳ Richiesta da confermare {codice}",
+        "{nome} · {telefono}",
+        "{data} · {persone}",
+        "{trattamenti}",
+        "Totale indicativo: {totale}",
+        "{note}",
+        "Da confermare entro: {entro}",
+    ]
+)
+
 DEFAULT_OP_DAY_MESSAGE: Final = "\n".join(
     [
         "Buongiorno {nome} 🌿",

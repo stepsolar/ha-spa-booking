@@ -30,6 +30,7 @@ from .const import (
     DEFAULT_LOYALTY_REWARD,
     DEFAULT_LOYALTY_MESSAGE,
     DEFAULT_OP_DAY_MESSAGE,
+    DEFAULT_REQUEST_REMINDER_MESSAGE,
     DEFAULT_VOUCHER_POINTS_MESSAGE,
     DEFAULT_PARTNER_REWARD_MESSAGE,
     DEFAULT_PARTNER_REWARD_POINTS,
@@ -264,6 +265,10 @@ def _norm_voucher(raw: Any) -> dict[str, Any]:
         "wp_order_id": str(raw.get("wp_order_id") or ""),
         "wp_product_key": str(raw.get("wp_product_key") or ""),
         "wp_product_name": str(raw.get("wp_product_name") or "").strip(),
+        # 3.31.0: the «Data d'arrivo» the buyer chose on the shop, and the
+        # request it became.
+        "arrival_date": _norm_date(raw.get("arrival_date")),
+        "request_id": str(raw.get("request_id") or ""),
         "value": _norm_price_opt(raw.get("value")),
         "buyer_email": str(raw.get("buyer_email") or "").strip(),
         "recipient_email": str(raw.get("recipient_email") or "").strip(),
@@ -1285,6 +1290,17 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         "op_day_message": str(raw.get("op_day_message") or DEFAULT_OP_DAY_MESSAGE),
         "op_day_skip": [str(x) for x in (raw.get("op_day_skip") or []) if x],
         "op_day_last": str(raw.get("op_day_last") or ""),
+        # 3.31.0: the reception is reminded of the requests still to confirm.
+        "request_reminder_enabled": bool(raw.get("request_reminder_enabled", True)),
+        "request_reminder_message": str(raw.get("request_reminder_message") or DEFAULT_REQUEST_REMINDER_MESSAGE),
+        # The first one so many minutes after the request came in…
+        "request_reminder_first_min": _norm_count(raw.get("request_reminder_first_min"), 5, 1440, 30),
+        # …then every so many hours (0 = no repeat)…
+        "request_reminder_every_hours": _norm_count(raw.get("request_reminder_every_hours"), 0, 168, 24),
+        # …to be answered so many hours before the day and time asked…
+        "request_deadline_hours": _norm_count(raw.get("request_deadline_hours"), 0, 336, 24),
+        # …with a last call so many hours before that deadline (0 = none).
+        "request_reminder_last_hours": _norm_count(raw.get("request_reminder_last_hours"), 0, 72, 3),
         "voucher_points_message": str(raw.get("voucher_points_message") or DEFAULT_VOUCHER_POINTS_MESSAGE),
         "promo_voucher_auto": bool(
             raw.get("promo_voucher_auto", DEFAULT_PROMO_VOUCHER_AUTO)
@@ -2139,6 +2155,12 @@ def _norm_request(raw: dict[str, Any]) -> dict[str, Any]:
         ],
         "confirmed_at": str(raw.get("confirmed_at") or ""),
         "appointment_ids": [str(a) for a in (raw.get("appointment_ids") or [])],
+        # 3.31.0: the reception's reminders of it (how many, the last, the
+        # last call before the deadline) and the shop voucher it came from.
+        "reminders": _norm_count(raw.get("reminders"), 0, 1000, 0),
+        "reminded_at": str(raw.get("reminded_at") or ""),
+        "reminder_final": bool(raw.get("reminder_final", False)),
+        "voucher_id": str(raw.get("voucher_id") or ""),
     }
 
 

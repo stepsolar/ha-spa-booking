@@ -186,6 +186,17 @@ async def coupon_use(session: Any, base: str, secret: str, code: str) -> dict[st
     return await _request(session, "POST", base, secret, "/coupon-use", json={"code": code})
 
 
+def arrival_of(item: dict[str, Any]) -> str:
+    """The «Data d'arrivo» the buyer chose (plugin 1.9.0) as YYYY-MM-DD, or ""."""
+    text = str(item.get("arrival_date") or "").strip()[:10]
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return ""
+
+
 def expiry_of(item: dict[str, Any]) -> str:
     """The voucher's last day as YYYY-MM-DD, or ""."""
     text = str(item.get("expires") or "")[:10]
