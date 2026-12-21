@@ -36,8 +36,8 @@ def test_first_again_and_last_call(coordinator, sent, freeze) -> None:
     assert run(coordinator.async_request_reminders_tick())["sent"] == 1
     text = _to_desk(sent)[-1]
     assert request["code"] in text and "Rita Bianchi" in text and "2 persone" in text and "Anniversario" in text
-    # Deadline: 24 hours before Wednesday 24 at 15:00.
-    assert "Da confermare entro: martedì 23/12 ore 15:00" in text
+    # Deadline: 24 hours before Thursday 24 at 15:00.
+    assert "Da confermare entro: mercoledì 23/12 ore 15:00" in text
     freeze("2026-12-21 18:00")
     assert run(coordinator.async_request_reminders_tick())["sent"] == 0
     freeze("2026-12-22 10:31")
@@ -72,7 +72,7 @@ def test_custom_text_and_preview(coordinator, freeze) -> None:
     _desk(coordinator, request_deadline_hours=48)
     request = _request(coordinator)
     preview = run(coordinator.async_request_reminder_action("preview", request["id"], "{codice} {voucher}\nEntro {entro}"))
-    assert preview["text"] == f"{request['code']}\nEntro lunedì 22/12 ore 15:00"
+    assert preview["text"] == f"{request['code']}\nEntro martedì 22/12 ore 15:00"
 
 
 def test_shop_voucher_with_arrival_becomes_a_request(coordinator, shop, sent, freeze) -> None:  # noqa: F811

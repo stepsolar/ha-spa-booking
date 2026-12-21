@@ -1081,6 +1081,13 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("op_day_notes"): cv.boolean,
         vol.Optional("op_day_spa"): cv.boolean,
         vol.Optional("op_day_message"): vol.Any(cv.string, None),
+        # 3.31.0: the reception's reminder of the requests to confirm.
+        vol.Optional("request_reminder_enabled"): cv.boolean,
+        vol.Optional("request_reminder_message"): vol.Any(cv.string, None),
+        vol.Optional("request_reminder_first_min"): vol.Coerce(int),
+        vol.Optional("request_reminder_every_hours"): vol.Coerce(int),
+        vol.Optional("request_deadline_hours"): vol.Coerce(int),
+        vol.Optional("request_reminder_last_hours"): vol.Coerce(int),
         vol.Optional("op_day_skip"): vol.All(cv.ensure_list, [cv.string]),
         vol.Optional("voucher_points_message"): vol.Any(cv.string, None),
         vol.Optional("promo_order"): vol.Any(

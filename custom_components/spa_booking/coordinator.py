@@ -12456,7 +12456,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for key, value in values.items():
             text = text.replace(key, value)
         # A line left empty by a missing value («{note}», «{voucher}») goes.
-        return "\n".join(line for line in text.split("\n") if line.strip() not in ("", "Voucher:", "Note:")).strip()
+        return "\n".join(line.rstrip() for line in text.split("\n")
+                         if line.strip() not in ("", "Voucher:", "Note:")).strip()
 
     def _day_label(self, day: str) -> str:
         try:
