@@ -138,5 +138,7 @@ def test_every_notification_setting_the_card_saves_is_accepted() -> None:
         "low_spa_alert": True, "low_spa_min": 3, "low_spa_hours": 24, "low_spa_category_ids": ["spa"],
         "low_spa_move": "propose", "low_spa_move_days": 3, "low_spa_move_reply": True,
         "op_day_enabled": True, "op_day_when": "eve", "op_day_notes": True, "op_day_spa": False, "op_day_skip": ["op_1"],
+        "request_reminder_enabled": True, "request_reminder_first_min": 30, "request_reminder_every_hours": 24,
+        "request_deadline_hours": 24, "request_reminder_last_hours": 3,
     })
     services.UPDATE_SETTINGS_SCHEMA(payload)
