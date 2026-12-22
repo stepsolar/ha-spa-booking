@@ -3019,3 +3019,26 @@ request_reminder:
       name: Telefono della prova
       selector:
         text:
+
+unredeem_promo_voucher:
+  name: Annulla il riscatto di un voucher fedeltà
+  description: >-
+    Un voucher fedeltà segnato «riscattato» per errore torna valido (3.31.1).
+  fields:
+    voucher_id:
+      name: Voucher
+      required: true
+      selector:
+        text:
+
+send_promo_voucher:
+  name: Invia un voucher fedeltà al cliente
+  description: >-
+    Manda subito il messaggio del voucher fedeltà al cliente, su WhatsApp o
+    per email (3.31.1).
+  fields:
+    voucher_id:
+      name: Voucher
+      required: true
+      selector:
+        text:

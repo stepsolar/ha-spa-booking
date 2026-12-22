@@ -117,6 +117,13 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.31.1** — (serve il riavvio di Home Assistant)
+  - **Voucher fedeltà**: i tasti hanno il loro nome (*Invia*, *Riscatta*,
+    *Elimina*) e il nuovo **Invia** manda subito il voucher al cliente su
+    WhatsApp (o per email). Un voucher segnato «riscattato» per errore si
+    rimette valido con **Annulla riscatto** (non un codice newsletter già usato
+    anche sullo shop).
+
 - **v3.31.0** — (serve il riavvio di Home Assistant; plugin WordPress **1.9.0**)
   - **Promemoria delle richieste da confermare** (Notifiche › Reception): ai
     numeri di «WhatsApp avvisi dal sito» arriva un WhatsApp con il riepilogo
