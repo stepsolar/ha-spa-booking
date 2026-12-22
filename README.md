@@ -119,7 +119,7 @@ apri una pull request: `main` resta sempre installabile.
 
 - **v3.31.2** — (serve il riavvio di Home Assistant)
   - **Aggiornamento più leggero**: il pacchetto che HACS scarica contiene solo
-    l'integrazione (circa 20 MB invece di oltre 60): la guida con le sue
+    l'integrazione (circa 9 MB invece di quasi 50): la guida con le sue
     immagini, i test, i sorgenti del programma WhatsApp e il plugin WordPress
     restano su GitHub. Con una linea lenta il download non si ferma più al 50%
     per tempo scaduto.
