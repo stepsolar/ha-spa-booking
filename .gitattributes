@@ -1,1 +1,10 @@
 custom_components/spa_booking/bin/spa-wa-bridge-* binary
+
+# 3.31.2: the archive HACS downloads holds only what Home Assistant needs.
+# The guide's pictures (40 MB) made the download time out on slow lines.
+docs/ export-ignore
+tests/ export-ignore
+bridge/ export-ignore
+wordpress/ export-ignore
+.github/ export-ignore
+pyproject.toml export-ignore

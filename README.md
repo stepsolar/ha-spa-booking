@@ -117,6 +117,13 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.31.2** — (serve il riavvio di Home Assistant)
+  - **Aggiornamento più leggero**: il pacchetto che HACS scarica contiene solo
+    l'integrazione (circa 20 MB invece di oltre 60): la guida con le sue
+    immagini, i test, i sorgenti del programma WhatsApp e il plugin WordPress
+    restano su GitHub. Con una linea lenta il download non si ferma più al 50%
+    per tempo scaduto.
+
 - **v3.31.1** — (serve il riavvio di Home Assistant)
   - **Voucher fedeltà**: i tasti hanno il loro nome (*Invia*, *Riscatta*,
     *Elimina*) e il nuovo **Invia** manda subito il voucher al cliente su
