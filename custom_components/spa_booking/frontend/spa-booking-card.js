@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.31.0";
+const CARD_VERSION = "3.31.1";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -12246,17 +12246,47 @@ class SpaBookingCard extends HTMLElement {
           : `Sconto ${voucher.discount_percent}% · Spesa ${euro(voucher.min_spend)}–${euro(voucher.max_spend)} · Scade ${expires}`)));
     if (canManage) {
       const actions = el("div", { class: "op-actions" });
+      // 3.31.1: buttons with their name, so «Riscatta» is not taken for «Invia».
+      if (voucher.status !== "redeemed" && voucher.source !== "newsletter") {
+        actions.appendChild(el("button", {
+          class: "btn small",
+          title: "Invia ora il voucher al cliente su WhatsApp (o per email)",
+          disabled: this._busy,
+          on: { click: async () => {
+            if (!window.confirm(`Inviare ora il voucher ${voucher.code} a ${name || "cliente"}?`)) return;
+            try {
+              const r = await this._call("send_promo_voucher", { voucher_id: voucher.id });
+              this._message = { kind: "ok", text: `Voucher inviato ${r && r.sent === "email" ? "per email" : "su WhatsApp"}.` };
+              this._render();
+            } catch (error) { /* shown */ }
+          } },
+        }, el("ha-icon", { icon: "mdi:send-outline" }), voucher.status === "sent" ? "Invia di nuovo" : "Invia"));
+      }
       if (voucher.status !== "redeemed") {
         actions.appendChild(el("button", {
           class: "btn small",
-          title: "Segna come riscattato",
+          title: "Segna come riscattato: il cliente l'ha usato in spa",
           disabled: this._busy,
           on: { click: async () => {
-            if (!window.confirm(`Segnare il voucher ${voucher.code} come riscattato?`)) return;
+            if (!window.confirm(`Il cliente ha usato il voucher ${voucher.code}? Verrà segnato come riscattato.`)) return;
             try { await this._call("redeem_promo_voucher", { voucher_id: voucher.id }); }
             catch (error) { /* shown */ }
           } },
-        }, el("ha-icon", { icon: "mdi:check-circle-outline" })));
+        }, el("ha-icon", { icon: "mdi:check-circle-outline" }), "Riscatta"));
+      } else if (!(voucher.source === "newsletter" && voucher.wp_used)) {
+        actions.appendChild(el("button", {
+          class: "btn small",
+          title: "Segnato riscattato per errore: torna valido",
+          disabled: this._busy,
+          on: { click: async () => {
+            if (!window.confirm(`Annullare il riscatto del voucher ${voucher.code}? Torna valido.`)) return;
+            try {
+              await this._call("unredeem_promo_voucher", { voucher_id: voucher.id });
+              this._message = { kind: "ok", text: `Riscatto annullato: ${voucher.code} è di nuovo valido.` };
+              this._render();
+            } catch (error) { /* shown */ }
+          } },
+        }, el("ha-icon", { icon: "mdi:restore" }), "Annulla riscatto"));
       }
       actions.appendChild(el("button", {
         class: "btn small danger",

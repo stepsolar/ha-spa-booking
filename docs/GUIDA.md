@@ -1112,6 +1112,11 @@ quello proposto).
   allegare un **pacchetto dello shop** con prezzo in promo e link d'acquisto.
 - **Voucher fedeltà**: regola dopo l'uscita (ore, sconto, spesa minima e
   massima, validità) e messaggio.
+  Nell'elenco dei voucher fedeltà (3.31.1) ogni voucher ha i tasti **Invia**
+  (manda subito il messaggio al cliente su WhatsApp, o per email; *Invia di
+  nuovo* se era già partito), **Riscatta** (il cliente l'ha usato in spa) ed
+  **Elimina**. Segnato riscattato per errore, **Annulla riscatto** lo rimette
+  valido; un codice newsletter già usato anche sullo shop resta usato.
 - **Punti fedeltà**: punti per euro, soglia e valore del buono premio, invio
   automatico, classifica.
 - **Programma partner** e **Campagne partner**: vedi [Partner](#9-partner).

@@ -5651,6 +5651,58 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.async_wp_coupon_use(voucher["id"])
         return self.promo_voucher_payload(voucher)
 
+    async def async_unredeem_promo_voucher(self, voucher_id: str) -> dict[str, Any]:
+        """«Annulla riscatto» (3.31.1): a loyalty voucher marked used by mistake.
+
+        It goes back to sent (or to waiting for its message, if it never went).
+        A newsletter code already marked used on the shop stays used there.
+        """
+        async with self._lock:
+            voucher = self._find(self.promo_vouchers, voucher_id, "Voucher fedelta")
+            if voucher["status"] != PROMO_VOUCHER_REDEEMED:
+                raise ValidationError(f"Il voucher {voucher['code']} non è riscattato")
+            if voucher.get("source") == "newsletter" and voucher.get("wp_used"):
+                raise ValidationError(
+                    f"Il codice {voucher['code']} risulta già usato anche sullo shop: non si può riattivare")
+            voucher["status"] = PROMO_VOUCHER_SENT if voucher.get("sent_at") else PROMO_VOUCHER_PENDING
+            voucher["redeemed_at"] = ""
+            await self._async_save()
+        return self.promo_voucher_payload(voucher)
+
+    async def async_send_promo_voucher_now(self, voucher_id: str) -> dict[str, Any]:
+        """«Invia al cliente» (3.31.1): the voucher's message now, on WhatsApp or email."""
+        voucher = self._find(self.promo_vouchers, voucher_id, "Voucher fedelta")
+        if voucher["status"] == PROMO_VOUCHER_REDEEMED:
+            raise ValidationError(f"Il voucher {voucher['code']} è già riscattato: annulla prima il riscatto")
+        person = next((c for c in self.clients if c["id"] == voucher.get("client_id")), None) or next(
+            (p for p in self.partners if p["id"] == voucher.get("partner_id")), None) or {}
+        phone = str(voucher.get("phone") or person.get("phone") or "")
+        text = self.format_promo_voucher(voucher)
+        sent = error = ""
+        chat_id = messaging.whatsapp_chat_id(phone)
+        if chat_id:
+            try:
+                result = await messaging.async_send_whatsapp(self.hass, chat_id, text, waha=self.waha)
+                sent = "whatsapp" if result.get("sent") else ""
+                error = str(result.get("error") or "")
+            except Exception as err:  # noqa: BLE001
+                error = str(err)
+        email = str(voucher.get("email") or person.get("email") or "")
+        if not sent and "@" in email:
+            try:
+                result = await self._async_deliver_email(email, "Il Suo voucher fedeltà", text)
+                sent = "email" if result.get("sent") else ""
+                error = "" if sent else str(result.get("error") or error)
+            except Exception as err:  # noqa: BLE001
+                error = error or str(err)
+        if not sent:
+            raise ValidationError(f"Voucher non inviato: {error or 'nessun numero WhatsApp né email'}")
+        async with self._lock:
+            voucher["status"] = PROMO_VOUCHER_SENT
+            voucher["sent_at"] = dt_util.utcnow().isoformat()
+            await self._async_save()
+        return {"voucher": self.promo_voucher_payload(voucher), "sent": sent, "text": text}
+
     async def async_delete_promo_voucher(self, voucher_id: str) -> dict[str, Any]:
         """Remove a loyalty voucher from the list."""
         async with self._lock:

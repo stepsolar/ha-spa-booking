@@ -135,6 +135,8 @@ SERVICE_UPDATE_VOUCHER = "update_voucher"
 SERVICE_EXTEND_VOUCHER = "extend_voucher"
 SERVICE_DELETE_VOUCHER = "delete_voucher"
 SERVICE_REDEEM_PROMO_VOUCHER = "redeem_promo_voucher"
+SERVICE_UNREDEEM_PROMO_VOUCHER = "unredeem_promo_voucher"
+SERVICE_SEND_PROMO_VOUCHER = "send_promo_voucher"
 SERVICE_DELETE_PROMO_VOUCHER = "delete_promo_voucher"
 SERVICE_LOYALTY_REWARD = "loyalty_reward"
 SERVICE_LOYALTY_ADJUST = "loyalty_adjust"
@@ -278,6 +280,8 @@ ALL_SERVICES = (
     SERVICE_EXTEND_VOUCHER,
     SERVICE_DELETE_VOUCHER,
     SERVICE_REDEEM_PROMO_VOUCHER,
+    SERVICE_UNREDEEM_PROMO_VOUCHER,
+    SERVICE_SEND_PROMO_VOUCHER,
     SERVICE_DELETE_PROMO_VOUCHER,
     SERVICE_LOYALTY_REWARD,
     SERVICE_LOYALTY_ADJUST,
@@ -2029,6 +2033,16 @@ async def _async_delete_voucher(call: ServiceCall) -> ServiceResponse:
     )
 
 
+async def _async_unredeem_promo_voucher(call: ServiceCall) -> ServiceResponse:
+    """«Annulla riscatto» of a loyalty voucher (3.31.1)."""
+    return {"voucher": await _coordinator(call).async_unredeem_promo_voucher(call.data["voucher_id"])}
+
+
+async def _async_send_promo_voucher(call: ServiceCall) -> ServiceResponse:
+    """Send a loyalty voucher to its client now (3.31.1)."""
+    return await _coordinator(call).async_send_promo_voucher_now(call.data["voucher_id"])
+
+
 async def _async_redeem_promo_voucher(call: ServiceCall) -> ServiceResponse:
     """Mark a loyalty voucher ("Voucher fedelta") as used."""
     voucher = await _coordinator(call).async_redeem_promo_voucher(
@@ -3672,6 +3686,16 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
         REDEEM_PROMO_VOUCHER_SCHEMA,
         SupportsResponse.ONLY,
     ),
+    SERVICE_UNREDEEM_PROMO_VOUCHER: (
+        _async_unredeem_promo_voucher,
+        REDEEM_PROMO_VOUCHER_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
+    SERVICE_SEND_PROMO_VOUCHER: (
+        _async_send_promo_voucher,
+        REDEEM_PROMO_VOUCHER_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
     SERVICE_LOYALTY_REWARD: (_async_loyalty_reward, LOYALTY_REWARD_SCHEMA, SupportsResponse.ONLY),
     SERVICE_LOYALTY_ADJUST: (_async_loyalty_adjust, LOYALTY_ADJUST_SCHEMA, SupportsResponse.ONLY),
     SERVICE_VOUCHER_CLIENTS: (_async_voucher_clients, VOUCHER_CLIENTS_SCHEMA, SupportsResponse.ONLY),
@@ -4038,6 +4062,8 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_EXTEND_VOUCHER: "manager",
     SERVICE_DELETE_VOUCHER: "manager",
     SERVICE_REDEEM_PROMO_VOUCHER: "manager",
+    SERVICE_UNREDEEM_PROMO_VOUCHER: "manager",
+    SERVICE_SEND_PROMO_VOUCHER: "manager",
     SERVICE_DELETE_PROMO_VOUCHER: "manager",
     SERVICE_SEND_EMAIL: "manager",
     SERVICE_GOOGLE_AUTH_URL: "admin",
