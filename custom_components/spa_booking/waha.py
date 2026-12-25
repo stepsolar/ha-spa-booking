@@ -188,8 +188,12 @@ class WahaClient:
         sent = _flag_sent(result)
         return {"sent": sent, "message_id": _message_id(result), "error": "" if sent else "file non inviato"}
 
-    async def async_send_voice(self, chat_id: str, data: bytes) -> dict[str, Any]:
-        """A voice message (3.32.0): ogg/opus, shown with the play button."""
+    async def async_send_voice(self, chat_id: str, data: bytes, seconds: int = 0,
+                               waveform: bytes = b"") -> dict[str, Any]:
+        """A voice message (3.32.0): ogg/opus, shown with the play button.
+
+        WAHA works out length and bars by itself: ``seconds``/``waveform`` unused.
+        """
         if not chat_id:
             return {"sent": False, "error": "nessun destinatario"}
         import base64

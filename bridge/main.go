@@ -889,8 +889,10 @@ func (b *bridge) serveSendImage(w http.ResponseWriter, r *http.Request) {
 // (3.32.0): ogg/opus, with the play button and no file name.
 func (b *bridge) serveSendVoice(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ChatID string `json:"chat_id"`
-		Data   string `json:"data"`
+		ChatID   string `json:"chat_id"`
+		Data     string `json:"data"`
+		Seconds  uint32 `json:"seconds"`
+		Waveform []byte `json:"waveform"` // 64 bars 0-100, base64 in JSON (3.32.2)
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"sent": false, "error": "richiesta non valida"})
@@ -906,7 +908,7 @@ func (b *bridge) serveSendVoice(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, fmt.Errorf("caricamento vocale: %w", err)
 		}
-		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+		audio := &waE2E.AudioMessage{
 			Mimetype:      proto.String("audio/ogg; codecs=opus"),
 			PTT:           proto.Bool(true),
 			URL:           proto.String(up.URL),
@@ -915,7 +917,15 @@ func (b *bridge) serveSendVoice(w http.ResponseWriter, r *http.Request) {
 			FileEncSHA256: up.FileEncSHA256,
 			FileSHA256:    up.FileSHA256,
 			FileLength:    proto.Uint64(up.FileLength),
-		}}, nil
+		}
+		// 3.32.2: the phones play a voice message only with its length and bars.
+		if req.Seconds > 0 {
+			audio.Seconds = proto.Uint32(req.Seconds)
+		}
+		if len(req.Waveform) > 0 {
+			audio.Waveform = req.Waveform
+		}
+		return &waE2E.Message{AudioMessage: audio}, nil
 	})
 }
 

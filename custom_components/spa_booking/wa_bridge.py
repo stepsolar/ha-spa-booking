@@ -407,15 +407,20 @@ class WaBridge:
             "mimetype": mimetype, "filename": filename, "caption": caption,
         })
 
-    async def async_send_voice(self, chat_id: str, data: bytes) -> dict[str, Any]:
-        """A voice message (3.32.0); a program without «voice» sends it as a file."""
+    async def async_send_voice(self, chat_id: str, data: bytes, seconds: int = 0,
+                               waveform: bytes = b"") -> dict[str, Any]:
+        """A voice message (3.32.0); a program without «voice» sends it as a file.
+
+        3.32.2: with its length and bars, which the phones need to play it.
+        """
         if not chat_id:
             return {"sent": False, "error": "nessun destinatario"}
         if self.running and self._session is not None:
             try:
                 async with self._session.request(
                     "POST", f"{self._base}/send/voice", headers=self._headers, timeout=CALL_TIMEOUT,
-                    json={"chat_id": chat_id, "data": base64.b64encode(data).decode("ascii")},
+                    json={"chat_id": chat_id, "data": base64.b64encode(data).decode("ascii"),
+                          "seconds": int(seconds or 0), "waveform": base64.b64encode(waveform).decode("ascii")},
                 ) as response:
                     if response.status != 404:
                         result = await response.json(content_type=None)

@@ -703,8 +703,10 @@ si aggiunge un testo se serve e si preme Invia. Il tasto **🎤** registra un
 chiede il permesso la prima volta): parte il tempo, 🗑 annulla, ➤ ferma e
 invia (al massimo 5 minuti). Arriva come vocale di WhatsApp, con il tasto play:
 con WhatsApp integrato dalla 3.32.1, con WAHA, e con il WhatsApp di Gestione
-Hotel dalla 0.89 (prima come file audio). I vocali ricevuti e inviati
-si ascoltano nella chat con **Ascolta**.
+Hotel dalla 0.89 (prima come file audio). Dalla 3.32.2 il vocale parte con la
+durata e le barre, come quelli registrati sul telefono: prima il telefono
+poteva dire «problema del file». I vocali ricevuti e inviati si ascoltano
+nella chat con **Ascolta**.
 
 | | |
 |---|---|

@@ -303,34 +303,68 @@ def _email_html(text: str) -> str:
         + "</div>"
     )
 
-async def _async_voice_ogg(data: bytes, mimetype: str) -> tuple[bytes, str]:
-    """A recording as ogg/opus, the format of WhatsApp's voice messages (3.32.0).
-
-    Firefox records ogg already; Chrome and Safari record webm or mp4, turned
-    into ogg/opus by ffmpeg (Home Assistant has it). Without ffmpeg the
-    recording goes as it is, as an audio file.
-    """
+async def _async_ffmpeg(args: list[str], data: bytes) -> bytes | None:
+    """ffmpeg reading ``data`` and writing to its output; None if it fails."""
     import asyncio
     import shutil
 
-    if mimetype.startswith("audio/ogg"):
-        return data, "audio/ogg"
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        return data, mimetype
+        return None
     try:
         process = await asyncio.create_subprocess_exec(
-            ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "48000",
-            "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1",
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", *args, "pipe:1",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         out, err = await asyncio.wait_for(process.communicate(data), timeout=60)
     except (OSError, TimeoutError) as error:
         _LOGGER.warning("Vocale non convertito: %s", error)
-        return data, mimetype
+        return None
     if process.returncode != 0 or not out:
         _LOGGER.warning("Vocale non convertito: %s", (err or b"").decode(errors="replace")[-300:])
-        return data, mimetype
-    return out, "audio/ogg"
+        return None
+    return out
+
+
+async def _async_voice_ogg(data: bytes, mimetype: str) -> tuple[bytes, str]:
+    """A recording as ogg/opus the way WhatsApp's phones want it (3.32.0, 3.32.2).
+
+    Chrome and Safari record webm or mp4, Firefox ogg: all of them are encoded
+    again by ffmpeg (Home Assistant has it) as WhatsApp records its own voice
+    messages: one channel at 16 kHz, timestamps from zero, no tags. The phones
+    refuse other ogg files («problema del file»). Without ffmpeg the recording
+    goes as it is: an ogg as a voice message, anything else as an audio file.
+    """
+    out = await _async_ffmpeg(["-vn", "-ac", "1", "-ar", "16000", "-c:a", "libopus", "-b:a", "24k",
+                               "-application", "voip", "-avoid_negative_ts", "make_zero",
+                               "-map_metadata", "-1", "-f", "ogg"], data)
+    if out:
+        return out, "audio/ogg"
+    return data, ("audio/ogg" if mimetype.startswith("audio/ogg") else mimetype)
+
+
+VOICE_WAVEFORM_BARS = 64
+
+
+async def _async_voice_shape(data: bytes) -> dict[str, Any]:
+    """Length in seconds and the 64 bars (0-100) of a voice message (3.32.2).
+
+    WhatsApp's phones draw the bars and need them to treat the message as a
+    voice message; without ffmpeg there are none and the message goes anyway.
+    """
+    import struct
+
+    pcm = await _async_ffmpeg(["-vn", "-ac", "1", "-ar", "8000", "-f", "s16le"], data)
+    if not pcm or len(pcm) < 2:
+        return {}
+    samples = struct.unpack(f"<{len(pcm) // 2}h", pcm[: len(pcm) // 2 * 2])
+    seconds = max(1, round(len(samples) / 8000))
+    size = max(1, len(samples) // VOICE_WAVEFORM_BARS)
+    levels = []
+    for bar in range(VOICE_WAVEFORM_BARS):
+        chunk = samples[bar * size:(bar + 1) * size] or (0,)
+        levels.append(sum(abs(value) for value in chunk) / len(chunk))
+    top = max(levels) or 1
+    return {"seconds": seconds, "waveform": bytes(min(100, round(level * 100 / top)) for level in levels)}
 
 
 #: 3.30.0: the shop is read by the linked Spa Booking that sends the messages.
@@ -607,7 +641,7 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data, mimetype = await _async_voice_ogg(data, mimetype)
                 filename = "vocale.ogg" if mimetype.startswith("audio/ogg") else filename
             if voice and mimetype.startswith("audio/ogg") and hasattr(client, "async_send_voice"):
-                result = await client.async_send_voice(target, data)
+                result = await client.async_send_voice(target, data, **await _async_voice_shape(data))
             else:
                 result = await client.async_send_file(target, data, mimetype=mimetype, filename=filename, caption=str(text or ""))
         except ValidationError:
