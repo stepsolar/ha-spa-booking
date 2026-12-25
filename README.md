@@ -117,6 +117,14 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.32.2** — (serve il riavvio di Home Assistant)
+  - **Vocali che si ascoltano sul telefono**: prima arrivavano con il tasto
+    play ma il telefono diceva «Questo audio non è disponibile a causa di un
+    problema del file». Ora la registrazione è convertita come i vocali di
+    WhatsApp (un canale a 16 kHz) e parte con la durata e le barre del
+    vocale, che i telefoni richiedono. Programma WhatsApp integrato
+    ricompilato.
+
 - **v3.32.1** — (serve il riavvio di Home Assistant)
   - **Programma WhatsApp integrato aggiornato** (compilato da GitHub dai
     sorgenti di `bridge/`): i **vocali** arrivano come messaggi vocali di
