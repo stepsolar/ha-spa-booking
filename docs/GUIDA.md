@@ -701,9 +701,9 @@ screenshot del desktop (es. Win+Shift+S, poi Ctrl+V): compare come allegato,
 si aggiunge un testo se serve e si preme Invia. Il tasto **🎤** registra un
 **messaggio vocale** con il microfono del computer o del telefono (il browser
 chiede il permesso la prima volta): parte il tempo, 🗑 annulla, ➤ ferma e
-invia (al massimo 5 minuti). Arriva come vocale di WhatsApp con WAHA e con il
-WhatsApp di Gestione Hotel (dalla 0.89); con WhatsApp integrato, finché il suo
-programma non è aggiornato, arriva come file audio. I vocali ricevuti e inviati
+invia (al massimo 5 minuti). Arriva come vocale di WhatsApp, con il tasto play:
+con WhatsApp integrato dalla 3.32.1, con WAHA, e con il WhatsApp di Gestione
+Hotel dalla 0.89 (prima come file audio). I vocali ricevuti e inviati
 si ascoltano nella chat con **Ascolta**.
 
 | | |
@@ -717,10 +717,8 @@ In Spa Booking resta barrato, con chi l'ha eliminato e quando. Lo può fare
 chiunque usi la chat. Limiti di WhatsApp: solo entro circa **2 giorni**
 dall'invio, e se il destinatario l'ha già letto (o ha visto l'anteprima nella
 notifica) non si può rimediare. Si possono eliminare i messaggi inviati dalla
-3.29 in poi, con WAHA o il WhatsApp di Gestione Hotel (dalla 0.89 di
-Gestione Hotel); con WhatsApp integrato appena il suo programma sarà
-aggiornato (fino ad allora compare «il programma WhatsApp integrato va
-aggiornato»).
+3.29 in poi, con WAHA, con WhatsApp integrato (dalla 3.32.1) o con il
+WhatsApp di Gestione Hotel (dalla 0.89 di Gestione Hotel).
 
 | | |
 |---|---|
