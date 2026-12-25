@@ -2479,7 +2479,8 @@ async def _async_send_chat_file(call: ServiceCall) -> ServiceResponse:
     """A photo or file in a WhatsApp chat (3.5.0)."""
     data = call.data
     return await _coordinator(call).async_send_chat_file(
-        data[ATTR_CHAT_ID], data["data"], data.get("mimetype") or "", data.get("filename") or "", data.get("text") or "")
+        data[ATTR_CHAT_ID], data["data"], data.get("mimetype") or "", data.get("filename") or "", data.get("text") or "",
+        voice=bool(data.get("voice")))
 
 
 async def _async_chat_media(call: ServiceCall) -> ServiceResponse:
@@ -3873,7 +3874,7 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
         _async_send_chat_file,
         vol.Schema({vol.Required(ATTR_CHAT_ID): cv.string, vol.Required("data"): cv.string,
                     vol.Optional("mimetype"): cv.string, vol.Optional("filename"): cv.string,
-                    vol.Optional("text"): cv.string}),
+                    vol.Optional("text"): cv.string, vol.Optional("voice"): cv.boolean}),
         SupportsResponse.ONLY,
     ),
     SERVICE_CHAT_MEDIA: (

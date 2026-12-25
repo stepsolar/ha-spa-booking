@@ -407,6 +407,24 @@ class WaBridge:
             "mimetype": mimetype, "filename": filename, "caption": caption,
         })
 
+    async def async_send_voice(self, chat_id: str, data: bytes) -> dict[str, Any]:
+        """A voice message (3.32.0); a program without «voice» sends it as a file."""
+        if not chat_id:
+            return {"sent": False, "error": "nessun destinatario"}
+        if self.running and self._session is not None:
+            try:
+                async with self._session.request(
+                    "POST", f"{self._base}/send/voice", headers=self._headers, timeout=CALL_TIMEOUT,
+                    json={"chat_id": chat_id, "data": base64.b64encode(data).decode("ascii")},
+                ) as response:
+                    if response.status != 404:
+                        result = await response.json(content_type=None)
+                        if isinstance(result, dict):
+                            return result
+            except (ClientError, TimeoutError, ValueError):
+                pass
+        return await self.async_send_file(chat_id, data, mimetype="audio/ogg", filename="vocale.ogg")
+
     async def async_fetch_media(self, media: dict[str, Any]) -> tuple[bytes, str] | None:
         """The bytes of a received photo or file, kept by the program for a while."""
         media_id = str(media.get("id") or "")

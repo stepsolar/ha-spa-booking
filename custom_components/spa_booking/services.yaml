@@ -2846,6 +2846,11 @@ send_chat_file:
       name: Didascalia
       selector:
         text:
+    voice:
+      name: Messaggio vocale
+      description: Una registrazione, inviata come vocale (ogg/opus; webm e mp4 convertiti con ffmpeg).
+      selector:
+        boolean:
 
 chat_media:
   name: Allegato di una chat

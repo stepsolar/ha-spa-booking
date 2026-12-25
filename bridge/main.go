@@ -13,6 +13,7 @@
 //	POST /send/image    {"chat_id", "image" (base64), "mimetype", "caption"}
 //	POST /send/document {"chat_id", "data" (base64), "mimetype", "filename", "caption"}
 //	POST /revoke        {"chat_id", "message_id"} -> {"deleted", "error"}: delete for everyone
+//	POST /send/voice    {"chat_id", "data" (base64 ogg/opus)}: a voice message
 //	GET  /media?id=...  a received photo or file (kept for 15 minutes)
 //	GET  /lid?lid=...   phone chat id behind a LID, when known
 //	GET  /events        newline-delimited JSON: messages, reactions, state changes
@@ -509,6 +510,7 @@ func (b *bridge) routes() http.Handler {
 	mux.HandleFunc("POST /send/image", b.serveSendImage)
 	mux.HandleFunc("POST /send/document", b.serveSendDocument)
 	mux.HandleFunc("POST /revoke", b.serveRevoke)
+	mux.HandleFunc("POST /send/voice", b.serveSendVoice)
 	mux.HandleFunc("GET /media", b.serveMedia)
 	mux.HandleFunc("GET /lid", b.serveLID)
 	mux.HandleFunc("GET /events", b.serveEvents)
@@ -873,6 +875,40 @@ func (b *bridge) serveSendImage(w http.ResponseWriter, r *http.Request) {
 		return &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
 			Caption:       proto.String(req.Caption),
 			Mimetype:      proto.String(req.Mimetype),
+			URL:           proto.String(up.URL),
+			DirectPath:    proto.String(up.DirectPath),
+			MediaKey:      up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256,
+			FileSHA256:    up.FileSHA256,
+			FileLength:    proto.Uint64(up.FileLength),
+		}}, nil
+	})
+}
+
+// serveSendVoice sends a recording made in Spa Booking as a voice message
+// (3.32.0): ogg/opus, with the play button and no file name.
+func (b *bridge) serveSendVoice(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ChatID string `json:"chat_id"`
+		Data   string `json:"data"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"sent": false, "error": "richiesta non valida"})
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(req.Data)
+	if err != nil || len(data) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"sent": false, "error": "vocale non valido"})
+		return
+	}
+	b.send(w, r, req.ChatID, 0, func(ctx context.Context) (*waE2E.Message, error) {
+		up, err := b.client.Upload(ctx, data, whatsmeow.MediaAudio)
+		if err != nil {
+			return nil, fmt.Errorf("caricamento vocale: %w", err)
+		}
+		return &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+			Mimetype:      proto.String("audio/ogg; codecs=opus"),
+			PTT:           proto.Bool(true),
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
 			MediaKey:      up.MediaKey,

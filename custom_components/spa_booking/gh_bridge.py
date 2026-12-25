@@ -246,6 +246,18 @@ class GhBridge:
             "chat_id": chat_id, "data": base64.b64encode(data).decode("ascii"), "mimetype": mimetype,
             "filename": filename, "caption": caption})
 
+    async def async_send_voice(self, chat_id: str, data: bytes) -> dict[str, Any]:
+        """A voice message (3.32.0); an older Gestione Hotel gets it as a file."""
+        if not chat_id:
+            return {"sent": False, "error": "nessun destinatario"}
+        try:
+            return await self._request("POST", "/send/voice", json={
+                "chat_id": chat_id, "data": base64.b64encode(data).decode("ascii")})
+        except WahaError as err:
+            if "404" not in str(err):
+                raise
+        return await self.async_send_file(chat_id, data, mimetype="audio/ogg", filename="vocale.ogg")
+
     async def async_fetch_media(self, media: dict[str, Any]) -> tuple[bytes, str] | None:
         """The bytes of a received photo or file, through Gestione Hotel."""
         url = str(media.get("url") or "")
