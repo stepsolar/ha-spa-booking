@@ -117,6 +117,12 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.32.1** — (serve il riavvio di Home Assistant)
+  - **Programma WhatsApp integrato aggiornato** (compilato da GitHub dai
+    sorgenti di `bridge/`): i **vocali** arrivano come messaggi vocali di
+    WhatsApp, con il tasto play, invece che come file «vocale.ogg», e
+    **Elimina per tutti** funziona anche con WhatsApp integrato.
+
 - **v3.32.0** — (serve il riavvio di Home Assistant)
   - **WhatsApp: incolla un'immagine** con Ctrl+V (uno screenshot del desktop,
     un'immagine copiata) nella casella del messaggio: diventa l'allegato.
