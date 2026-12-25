@@ -5010,6 +5010,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "wp_product_key": wp_shop.product_key(item.get("product_id"), item.get("variation_id")),
                         "wp_product_name": item.get("product_name"), "expires_on": expires,
                         "arrival_date": wp_shop.arrival_of(item),
+                        "arrival_time": wp_shop.arrival_time_of(item),
+                        "arrival_text": wp_shop.arrival_text_of(item),
                         "package_note": wp_shop.note_of(wp_shop.mapping_for(
                             self._data.get(KEY_SETTINGS, {}).get("wp_product_map") or {},
                             item.get("product_id"), item.get("variation_id"))),
@@ -5029,10 +5031,13 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if expires and voucher.get("expires_on") != expires:
                     voucher["expires_on"] = expires
                     changed = True
-                arrival = wp_shop.arrival_of(item)
-                if arrival and voucher.get("arrival_date") != arrival:
-                    voucher["arrival_date"] = arrival
-                    changed = True
+                # 3.32.3: also «28 dicembre 18.00», with its time and the text.
+                for field, value in (("arrival_date", wp_shop.arrival_of(item)),
+                                     ("arrival_time", wp_shop.arrival_time_of(item)),
+                                     ("arrival_text", wp_shop.arrival_text_of(item))):
+                    if value and voucher.get(field) != value:
+                        voucher[field] = value
+                        changed = True
                 if item.get("used") and not voucher.get("wp_redeemed"):
                     voucher["wp_redeemed"] = True
                     voucher["wp_redeemed_at"] = str(item.get("used_at") or dt_util.utcnow().isoformat())
@@ -5116,32 +5121,45 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not people:
                 continue
             key = str(voucher.get("wp_product_key") or "")
-            entries: list[dict[str, Any]] = []
-            for index, person in enumerate(people):
-                start = datetime.strptime(opening, "%H:%M")
-                for treatment_id in [t for t in person.get("treatment_ids") or [] if t in active]:
-                    entries.append({
-                        "treatment_id": treatment_id, "time": start.strftime("%H:%M"), "person": index,
-                        "extras": list(person.get("extras") or []),
-                        **({"package_key": key, "package_group": voucher["id"][-12:]} if key in packages else {}),
-                    })
-                    start += timedelta(minutes=durations.get(treatment_id, 60))
+            chosen = str(voucher.get("arrival_time") or "")
+
+            def _entries(first: str, people=people, key=key, voucher=voucher) -> list[dict[str, Any]]:
+                entries: list[dict[str, Any]] = []
+                for index, person in enumerate(people):
+                    start = datetime.strptime(first, "%H:%M")
+                    for treatment_id in [t for t in person.get("treatment_ids") or [] if t in active]:
+                        entries.append({
+                            "treatment_id": treatment_id, "time": start.strftime("%H:%M"), "person": index,
+                            "extras": list(person.get("extras") or []),
+                            **({"package_key": key, "package_group": voucher["id"][-12:]} if key in packages else {}),
+                        })
+                        start += timedelta(minutes=durations.get(treatment_id, 60))
+                return entries
             buyer = str(voucher.get("buyer_name") or "").strip().split(" ", 1)
             client_id = voucher.get("buyer_client_id") or None
             if client_id and not any(c["id"] == client_id for c in self.clients):
                 client_id = None
-            note = (f"Dallo shop online: ordine {voucher.get('wp_order_id') or '—'}, voucher {voucher['code']}"
-                    f" ({voucher.get('wp_product_name') or 'prodotto'}). Data d'arrivo scelta dal cliente:"
-                    " orario da definire.")
-            try:
-                request = await self.async_create_request(
-                    client_id=client_id, first_name=buyer[0] if buyer and buyer[0] else "Cliente shop",
-                    last_name=buyer[1] if len(buyer) > 1 else "", phone=str(voucher.get("buyer_phone") or ""),
-                    email=str(voucher.get("buyer_email") or ""), date=day, people=len(people), entries=entries,
-                    notes=note, voucher_code=voucher["code"], source=REQUEST_SOURCE_WEB,
-                    origin="Shop online", voucher_id=voucher["id"], acknowledge=False)
-            except (ValidationError, NotFoundError) as err:
-                _LOGGER.info("Voucher %s: richiesta non creata: %s", voucher["code"], err)
+            request = None
+            # 3.32.3: from the time the buyer wrote, if the day allows it,
+            # otherwise from the opening («orario da definire»).
+            for first in ([chosen] if chosen else []) + [opening]:
+                when = (f"alle {first} (scritta dal cliente: «{voucher.get('arrival_text') or first}»)"
+                        if first == chosen else "orario da definire")
+                note = (f"Dallo shop online: ordine {voucher.get('wp_order_id') or '—'}, voucher {voucher['code']}"
+                        f" ({voucher.get('wp_product_name') or 'prodotto'}). Data d'arrivo scelta dal cliente:"
+                        f" {when}.")
+                try:
+                    request = await self.async_create_request(
+                        client_id=client_id, first_name=buyer[0] if buyer and buyer[0] else "Cliente shop",
+                        last_name=buyer[1] if len(buyer) > 1 else "", phone=str(voucher.get("buyer_phone") or ""),
+                        email=str(voucher.get("buyer_email") or ""), date=day, people=len(people),
+                        entries=_entries(first), notes=note, voucher_code=voucher["code"],
+                        source=REQUEST_SOURCE_WEB, origin="Shop online", voucher_id=voucher["id"],
+                        acknowledge=False)
+                    break
+                except (ValidationError, NotFoundError) as err:
+                    _LOGGER.info("Voucher %s: richiesta non creata alle %s: %s", voucher["code"], first, err)
+            if request is None:
                 continue
             async with self._lock:
                 voucher["request_id"] = request["id"]

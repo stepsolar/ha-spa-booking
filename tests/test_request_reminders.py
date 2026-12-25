@@ -103,3 +103,42 @@ def test_arrival_parsing() -> None:
     assert wp_shop.arrival_of({"arrival_date": "2026-12-28"}) == "2026-12-28"
     assert wp_shop.arrival_of({"arrival_date": "presto"}) == ""
     assert wp_shop.arrival_of({}) == ""
+
+
+def test_arrival_parsing_words_and_time() -> None:
+    """3.32.3: «28 dicembre 18.00», as the shop's free field holds it."""
+    from custom_components.spa_booking import wp_shop
+
+    item = {"arrival_date": "28 dicembre 18.00", "order_date": "2026-12-25T18:16:00+01:00"}
+    assert (wp_shop.arrival_of(item), wp_shop.arrival_time_of(item)) == ("2026-12-28", "18:00")
+    item = {"arrival_date": "lunedì 5 gennaio ore 10", "order_date": "2026-12-25T18:16:00+01:00"}
+    assert (wp_shop.arrival_of(item), wp_shop.arrival_time_of(item)) == ("2027-01-05", "10:00")
+    item = {"arrival_date": "28.12.26 alle 15:30"}
+    assert (wp_shop.arrival_of(item), wp_shop.arrival_time_of(item)) == ("2026-12-28", "15:30")
+    assert wp_shop.arrival_of({"arrival_date": "10 gennaio 2027, 11:00"}) == "2027-01-10"
+    assert wp_shop.arrival_time_of({"arrival_date": "28/12/2026"}) == ""
+    assert wp_shop.arrival_text_of({"arrival_date": " 28 dicembre 18.00 "}) == "28 dicembre 18.00"
+
+
+def test_shop_voucher_with_written_arrival(coordinator, shop, sent, freeze) -> None:  # noqa: F811
+    _desk(coordinator)
+    shop["items"] = [_item(arrival_date="28 novembre 15.00")]
+    result = run(coordinator.async_wp_sync())
+    assert result["requests"] == 1
+    voucher = next(v for v in coordinator.vouchers if v["source"] == "wordpress")
+    assert (voucher["arrival_date"], voucher["arrival_time"]) == ("2026-11-28", "15:00")
+    assert voucher["arrival_text"] == "28 novembre 15.00"
+    request = next(r for r in coordinator.requests if r["id"] == voucher["request_id"])
+    assert request["date"] == "2026-11-28" and request["entries"][0]["time"] == "15:00"
+    assert "alle 15:00" in request["notes"]
+
+
+def test_existing_voucher_gets_the_arrival_later(coordinator, shop, sent, freeze) -> None:  # noqa: F811
+    """A voucher read before 3.32.3 (date unreadable) gets it at the next sync."""
+    _desk(coordinator)
+    run(coordinator.async_wp_sync())
+    voucher = next(v for v in coordinator.vouchers if v["source"] == "wordpress")
+    assert not voucher["arrival_date"]
+    shop["items"] = [_item(arrival_date="28 novembre 15.00")]
+    assert run(coordinator.async_wp_sync())["requests"] == 1
+    assert voucher["arrival_date"] == "2026-11-28" and voucher["request_id"]

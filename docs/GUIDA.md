@@ -1381,6 +1381,15 @@ non parte il messaggio «richiesta ricevuta» (l'orario non l'ha scelto lui). La
 richiesta si crea una volta sola, solo per un voucher ancora attivo, non
 prenotato e con la data non passata.
 
+Il campo dello shop è libero (3.32.3): va bene «28/12/2026», ma anche
+«28 dicembre 18.00», «lunedì 5 gennaio ore 10» o «28 dic». Senza l'anno vale
+il primo giorno così dopo l'ordine. L'orario scritto compare nel voucher
+(«ore 18:00») e la richiesta parte da quell'ora: se quell'ora non va bene per
+quel giorno, parte dall'apertura. Se la data non si capisce, il voucher
+mostra il testo scritto dal cliente.
+
+![Data d'arrivo con l'orario](anteprime/177-voucher-arrivo-ora.png)
+
 | | |
 |---|---|
 | ![Data d'arrivo nel voucher](anteprime/173-voucher-data-arrivo.png) | ![La richiesta dallo shop](anteprime/174-richiesta-dallo-shop.png) |

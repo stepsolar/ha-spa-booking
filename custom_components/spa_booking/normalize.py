@@ -268,6 +268,9 @@ def _norm_voucher(raw: Any) -> dict[str, Any]:
         # 3.31.0: the «Data d'arrivo» the buyer chose on the shop, and the
         # request it became.
         "arrival_date": _norm_date(raw.get("arrival_date")),
+        # 3.32.3: its time («28 dicembre 18.00») and the text as written.
+        "arrival_time": _norm_clock(raw.get("arrival_time")),
+        "arrival_text": str(raw.get("arrival_text") or "").strip()[:80],
         "request_id": str(raw.get("request_id") or ""),
         "value": _norm_price_opt(raw.get("value")),
         "buyer_email": str(raw.get("buyer_email") or "").strip(),
