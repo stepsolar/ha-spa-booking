@@ -142,3 +142,32 @@ def test_existing_voucher_gets_the_arrival_later(coordinator, shop, sent, freeze
     shop["items"] = [_item(arrival_date="28 novembre 15.00")]
     assert run(coordinator.async_wp_sync())["requests"] == 1
     assert voucher["arrival_date"] == "2026-11-28" and voucher["request_id"]
+
+
+def _slots(coordinator, monkeypatch, times):
+    async def availability(day, treatment_id, planned=None, strict=True):
+        return {"slots": [{"time": t} for t in times]}
+
+    monkeypatch.setattr(coordinator, "async_public_availability", availability)
+
+
+def test_written_time_taken_uses_closest_free_time(coordinator, shop, sent, freeze, monkeypatch) -> None:  # noqa: F811
+    """3.32.4: nobody free at 15:00: the closest free time, even an earlier one."""
+    _desk(coordinator)
+    _slots(coordinator, monkeypatch, ["11:00", "14:30", "16:00"])
+    shop["items"] = [_item(arrival_date="28 novembre 15.00")]
+    assert run(coordinator.async_wp_sync())["requests"] == 1
+    voucher = next(v for v in coordinator.vouchers if v["source"] == "wordpress")
+    request = next(r for r in coordinator.requests if r["id"] == voucher["request_id"])
+    assert request["entries"][0]["time"] == "14:30"
+    assert "alle 14:30, la prima ora libera più vicina" in request["notes"] and "28 novembre 15.00" in request["notes"]
+
+
+def test_written_time_with_no_free_time_uses_opening(coordinator, shop, sent, freeze, monkeypatch) -> None:  # noqa: F811
+    _desk(coordinator)
+    _slots(coordinator, monkeypatch, [])
+    shop["items"] = [_item(arrival_date="28 novembre 15.00")]
+    assert run(coordinator.async_wp_sync())["requests"] == 1
+    voucher = next(v for v in coordinator.vouchers if v["source"] == "wordpress")
+    request = next(r for r in coordinator.requests if r["id"] == voucher["request_id"])
+    assert "nessuna ora libera" in request["notes"]

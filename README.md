@@ -117,6 +117,15 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.32.4** — (serve il riavvio di Home Assistant)
+  - **Richiesta dallo shop all'ora libera più vicina**: se il cliente ha
+    scritto un orario (es. «28 dicembre 18.00») ma a quell'ora non c'è posto,
+    la richiesta che si crea da sola parte dall'ora libera più vicina di
+    quello stesso giorno, anche se è prima. Controlla operatrici e posti
+    come fa il sito. La nota dice che ora aveva scritto il cliente. Se quel
+    giorno non c'è nessuna ora libera, la richiesta parte dall'apertura con
+    «orario da definire», come prima.
+
 - **v3.32.3** — (serve il riavvio di Home Assistant)
   - **Data d'arrivo scritta a parole**: nello shop il campo «Data d'arrivo» è
     libero e alcuni clienti scrivono «28 dicembre 18.00» invece di

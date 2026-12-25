@@ -1384,9 +1384,14 @@ prenotato e con la data non passata.
 Il campo dello shop è libero (3.32.3): va bene «28/12/2026», ma anche
 «28 dicembre 18.00», «lunedì 5 gennaio ore 10» o «28 dic». Senza l'anno vale
 il primo giorno così dopo l'ordine. L'orario scritto compare nel voucher
-(«ore 18:00») e la richiesta parte da quell'ora: se quell'ora non va bene per
-quel giorno, parte dall'apertura. Se la data non si capisce, il voucher
-mostra il testo scritto dal cliente.
+(«ore 18:00») e la richiesta parte da quell'ora. Se a quell'ora non c'è posto
+(3.32.4), la richiesta parte dall'**ora libera più vicina dello stesso
+giorno**, anche prima: per esempio le 17:00 invece delle 18:00. I posti liberi
+sono controllati come per il sito (operatrici e posti). La nota della
+richiesta dice che ora aveva scritto il cliente. Se quel giorno non c'è
+nessuna ora libera, la richiesta parte dall'apertura con «orario da
+definire». Se la data non si capisce, il voucher mostra il testo scritto dal
+cliente.
 
 ![Data d'arrivo con l'orario](anteprime/177-voucher-arrivo-ora.png)
 
