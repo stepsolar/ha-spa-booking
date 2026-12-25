@@ -695,6 +695,21 @@ non vengono recuperati.
 
 ![Chat nella scheda](anteprime/117-chat-verde.png)
 
+**Incolla un'immagine e manda un vocale** (3.32): nella casella del messaggio
+si può incollare con **Ctrl+V** (⌘+V sul Mac) un'immagine copiata o uno
+screenshot del desktop (es. Win+Shift+S, poi Ctrl+V): compare come allegato,
+si aggiunge un testo se serve e si preme Invia. Il tasto **🎤** registra un
+**messaggio vocale** con il microfono del computer o del telefono (il browser
+chiede il permesso la prima volta): parte il tempo, 🗑 annulla, ➤ ferma e
+invia (al massimo 5 minuti). Arriva come vocale di WhatsApp con WAHA e con il
+WhatsApp di Gestione Hotel (dalla 0.89); con WhatsApp integrato, finché il suo
+programma non è aggiornato, arriva come file audio. I vocali ricevuti e inviati
+si ascoltano nella chat con **Ascolta**.
+
+| | |
+|---|---|
+| ![Vocale](anteprime/175-whatsapp-vocale.png) | ![Immagine incollata](anteprime/176-whatsapp-incolla.png) |
+
 **Elimina per tutti** (3.29): accanto all'ora dei messaggi inviati da Spa
 Booking c'è un piccolo cestino. Si preme, si conferma, e il messaggio sparisce
 dal WhatsApp del destinatario, che vede «Questo messaggio è stato eliminato».

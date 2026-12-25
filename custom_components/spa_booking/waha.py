@@ -188,6 +188,19 @@ class WahaClient:
         sent = _flag_sent(result)
         return {"sent": sent, "message_id": _message_id(result), "error": "" if sent else "file non inviato"}
 
+    async def async_send_voice(self, chat_id: str, data: bytes) -> dict[str, Any]:
+        """A voice message (3.32.0): ogg/opus, shown with the play button."""
+        if not chat_id:
+            return {"sent": False, "error": "nessun destinatario"}
+        import base64
+
+        result = await self._request("POST", "/api/sendVoice", json={
+            "session": self.session_name, "chatId": chat_id, "convert": False,
+            "file": {"mimetype": "audio/ogg; codecs=opus", "filename": "vocale.ogg",
+                     "data": base64.b64encode(data).decode("ascii")}})
+        sent = _flag_sent(result)
+        return {"sent": sent, "message_id": _message_id(result), "error": "" if sent else "vocale non inviato"}
+
     async def async_fetch_media(self, media: dict[str, Any]) -> tuple[bytes, str] | None:
         """The bytes of a received photo or file (WAHA's media URL, 3.5.0)."""
         url = str(media.get("url") or "")

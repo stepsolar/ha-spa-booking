@@ -56,6 +56,8 @@ jobs:
       - run: node tests/frontend/card_notes_test.js custom_components/spa_booking/frontend/spa-booking-card.js
       # 3.30.0: a voucher bought on the site costs what the guest paid.
       - run: node tests/frontend/card_voucher_price_test.js custom_components/spa_booking/frontend/spa-booking-card.js
+      # 3.32.0: Ctrl+V of a picture, voice messages.
+      - run: node tests/frontend/card_chat_voice_test.js custom_components/spa_booking/frontend/spa-booking-card.js
 
   bridge:
     name: WhatsApp bridge (Go)

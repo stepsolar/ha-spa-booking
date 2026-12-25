@@ -303,6 +303,36 @@ def _email_html(text: str) -> str:
         + "</div>"
     )
 
+async def _async_voice_ogg(data: bytes, mimetype: str) -> tuple[bytes, str]:
+    """A recording as ogg/opus, the format of WhatsApp's voice messages (3.32.0).
+
+    Firefox records ogg already; Chrome and Safari record webm or mp4, turned
+    into ogg/opus by ffmpeg (Home Assistant has it). Without ffmpeg the
+    recording goes as it is, as an audio file.
+    """
+    import asyncio
+    import shutil
+
+    if mimetype.startswith("audio/ogg"):
+        return data, "audio/ogg"
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return data, mimetype
+    try:
+        process = await asyncio.create_subprocess_exec(
+            ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-vn", "-ac", "1", "-ar", "48000",
+            "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1",
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await asyncio.wait_for(process.communicate(data), timeout=60)
+    except (OSError, TimeoutError) as error:
+        _LOGGER.warning("Vocale non convertito: %s", error)
+        return data, mimetype
+    if process.returncode != 0 or not out:
+        _LOGGER.warning("Vocale non convertito: %s", (err or b"").decode(errors="replace")[-300:])
+        return data, mimetype
+    return out, "audio/ogg"
+
+
 #: 3.30.0: the shop is read by the linked Spa Booking that sends the messages.
 SHOP_READ_ELSEWHERE = "lo shop lo legge l'altro Spa Booking (quello che manda i messaggi automatici)"
 
@@ -548,8 +578,12 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_update_listeners()
 
     async def async_send_chat_file(self, chat_id: str, data_b64: str, mimetype: str, filename: str,
-                                   text: str = "") -> dict[str, Any]:
-        """Send a photo or any file in a chat (3.5.0) and keep it in the chat."""
+                                   text: str = "", voice: bool = False) -> dict[str, Any]:
+        """Send a photo or any file in a chat (3.5.0) and keep it in the chat.
+
+        3.32.0: ``voice`` is a recording made in the card: it goes as a voice
+        message (ogg/opus; a browser's webm is converted with ffmpeg).
+        """
         import base64
 
         target = messaging.to_whatsapp_chat_id(chat_id)
@@ -569,7 +603,15 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         mimetype = str(mimetype or "application/octet-stream")[:100]
         filename = re.sub(r"[\\/\r\n]", "_", str(filename or "allegato"))[:120]
         try:
-            result = await client.async_send_file(target, data, mimetype=mimetype, filename=filename, caption=str(text or ""))
+            if voice:
+                data, mimetype = await _async_voice_ogg(data, mimetype)
+                filename = "vocale.ogg" if mimetype.startswith("audio/ogg") else filename
+            if voice and mimetype.startswith("audio/ogg") and hasattr(client, "async_send_voice"):
+                result = await client.async_send_voice(target, data)
+            else:
+                result = await client.async_send_file(target, data, mimetype=mimetype, filename=filename, caption=str(text or ""))
+        except ValidationError:
+            raise
         except Exception as err:  # noqa: BLE001 - WahaError and connection failures alike
             raise ValidationError(f"Invio non riuscito: {err}") from err
         if not result.get("sent"):

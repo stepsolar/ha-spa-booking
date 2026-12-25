@@ -117,6 +117,16 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.32.0** — (serve il riavvio di Home Assistant)
+  - **WhatsApp: incolla un'immagine** con Ctrl+V (uno screenshot del desktop,
+    un'immagine copiata) nella casella del messaggio: diventa l'allegato.
+  - **WhatsApp: messaggi vocali**: il tasto 🎤 registra con il microfono e
+    invia un vocale (fino a 5 minuti). Con WAHA e con Gestione Hotel (0.89)
+    arriva come vocale; la registrazione del browser è convertita in ogg/opus
+    con ffmpeg. Con WhatsApp integrato arriva come file audio finché il suo
+    programma non è ricompilato (nuovo comando `/send/voice`). I vocali si
+    ascoltano nella chat con «Ascolta».
+
 - **v3.31.2** — (serve il riavvio di Home Assistant)
   - **Aggiornamento più leggero**: il pacchetto che HACS scarica contiene solo
     l'integrazione (circa 9 MB invece di quasi 50): la guida con le sue

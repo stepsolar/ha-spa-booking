@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.31.2";
+const CARD_VERSION = "3.32.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -12715,6 +12715,30 @@ class SpaBookingCard extends HTMLElement {
       }
       return el("span", { class: "chat-img-wrap" }, img);
     }
+    // 3.32.0: a voice message plays here.
+    if ((media.mimetype || "").startsWith("audio/")) {
+      // The same player across redraws, so a refresh does not stop it; the
+      // audio is fetched only when «Ascolta» is pressed.
+      this._audioEls = this._audioEls || new Map();
+      const kept = this._audioEls.get(media.id);
+      if (kept) return kept;
+      const wrap = el("span", { class: "chat-audio-wrap" }, el("ha-icon", { icon: "mdi:microphone" }));
+      const listen = el("button", { type: "button", class: "chat-file", on: { click: async (event) => {
+        event.stopPropagation();
+        listen.disabled = true;
+        try {
+          const loaded = await this._loadMedia(media);
+          const player = el("audio", { class: "chat-audio", controls: true, src: loaded.url });
+          listen.replaceWith(player);
+          player.play().catch(() => {});
+        } catch (error) {
+          listen.replaceWith(el("span", { class: "chat-file missing" }, "Vocale non disponibile"));
+        }
+      } } }, el("ha-icon", { icon: "mdi:play" }), el("span", {}, `Ascolta${size}`));
+      wrap.appendChild(listen);
+      this._audioEls.set(media.id, wrap);
+      return wrap;
+    }
     const icon = (media.mimetype || "").includes("pdf") ? "mdi:file-pdf-box"
       : (media.mimetype || "").startsWith("audio/") ? "mdi:microphone"
       : (media.mimetype || "").startsWith("video/") ? "mdi:filmstrip" : "mdi:file-document-outline";
@@ -12832,6 +12856,44 @@ class SpaBookingCard extends HTMLElement {
     } } });
     const busy = this._chatBusy === key;
     const wrap = el("div", { class: "chat-compose-wrap" });
+    // 3.32.0: Ctrl+V of a picture (a screenshot, an image copied from a page).
+    const paste = async (event) => {
+      const items = [...((event.clipboardData && event.clipboardData.items) || [])];
+      const picture = items.find((item) => item.kind === "file" && /^image\//.test(item.type));
+      const blob = picture && picture.getAsFile();
+      if (!blob) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const stamp = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      const named = new File([blob], `immagine-${stamp.getFullYear()}${pad(stamp.getMonth() + 1)}${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}${pad(stamp.getSeconds())}.${ext}`, { type: blob.type });
+      try {
+        this._chatFile = { ...(this._chatFile || {}), [key]: await this._chatPrepareFile(named) };
+        this._message = { kind: "ok", text: "Immagine incollata: aggiungi un testo se vuoi e premi Invia." };
+      } catch (error) {
+        this._message = { kind: "error", text: (error && error.message) || String(error) };
+      }
+      this._render();
+      const input = this.shadowRoot && this.shadowRoot.querySelector(`[data-chat-input="${key}"]`);
+      if (input) input.focus();
+    };
+    wrap.addEventListener("paste", paste);
+    const rec = this._chatRec && this._chatRec.key === key ? this._chatRec : null;
+    if (rec) {
+      const clock = el("span", { class: "chat-rec-time" }, this._recClock(rec));
+      rec.clockEl = clock;
+      wrap.appendChild(el("div", { class: "wa-compose chat-rec" },
+        el("button", { class: "icon-btn", title: "Annulla la registrazione", on: { click: () => this._recStop(false) } },
+          el("ha-icon", { icon: "mdi:delete-outline" })),
+        el("span", { class: "chat-rec-dot" }),
+        el("span", { class: "chat-rec-label" }, "Registrazione in corso"),
+        clock,
+        el("span", { class: "spacer" }),
+        el("button", { class: "btn primary wa-send", title: "Ferma e invia il vocale", on: { click: () => this._recStop(true) } },
+          el("ha-icon", { icon: "mdi:send" }))));
+      return wrap;
+    }
     if (file) {
       wrap.appendChild(el("div", { class: "chat-pending" },
         el("ha-icon", { icon: file.mimetype.startsWith("image/") ? "mdi:image-outline" : "mdi:paperclip" }),
@@ -12845,7 +12907,7 @@ class SpaBookingCard extends HTMLElement {
         el("ha-icon", { icon: "mdi:paperclip" })),
       el("input", {
         class: "input wa-reply-input", type: "text", "data-chat-input": key,
-        placeholder: file ? "Aggiungi un testo (facoltativo)" : "Scrivi un messaggio",
+        placeholder: file ? "Aggiungi un testo (facoltativo)" : "Scrivi un messaggio o incolla un'immagine (Ctrl+V)",
         value: (this._chatText || {})[key] || "",
         on: {
           input: (event) => { this._chatText = { ...(this._chatText || {}), [key]: event.target.value }; },
@@ -12854,9 +12916,99 @@ class SpaBookingCard extends HTMLElement {
           keypress: (event) => event.stopPropagation(),
         },
       }),
+      el("button", { class: "icon-btn chat-mic", title: "Registra un messaggio vocale", disabled: busy || !!file,
+        on: { click: () => this._recStart(key) } }, el("ha-icon", { icon: "mdi:microphone" })),
       el("button", { class: "btn primary wa-send", title: "Invia", disabled: busy, on: { click: () => this._chatSend(key) } },
         el("ha-icon", { icon: busy ? "mdi:loading" : "mdi:send" }))));
     return wrap;
+  }
+
+  /** «0:07» of a recording, and how many seconds it lasted. */
+  _recClock(rec) {
+    const seconds = Math.max(0, Math.round(((rec.stopped || Date.now()) - rec.started) / 1000));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+
+  /**
+   * 3.32.0: record a voice message with the computer's or the phone's
+   * microphone (the browser asks the first time). Up to 5 minutes.
+   */
+  async _recStart(key) {
+    if (this._chatRec) return;
+    const media = typeof navigator !== "undefined" ? navigator.mediaDevices : null;
+    if (!media || !media.getUserMedia || typeof MediaRecorder === "undefined") {
+      this._message = { kind: "error", text: "Questo browser non permette di registrare: prova con Chrome, Edge, Firefox o l'app di Home Assistant." };
+      this._render();
+      return;
+    }
+    let stream;
+    try {
+      stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (error) {
+      this._message = { kind: "error", text: "Microfono non disponibile: consenti l'accesso al microfono nel browser e riprova." };
+      this._render();
+      return;
+    }
+    const types = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    const type = types.find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    const recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+    const rec = { key, recorder, stream, chunks: [], started: Date.now(), send: false };
+    recorder.ondataavailable = (event) => { if (event.data && event.data.size) rec.chunks.push(event.data); };
+    recorder.onstop = () => this._recDone(rec);
+    recorder.start(1000);
+    rec.timer = setInterval(() => {
+      if (rec.clockEl) rec.clockEl.textContent = this._recClock(rec);
+      if (Date.now() - rec.started > 5 * 60 * 1000) this._recStop(true);
+    }, 500);
+    this._chatRec = rec;
+    this._render();
+  }
+
+  _recStop(send) {
+    const rec = this._chatRec;
+    if (!rec) return;
+    rec.send = send;
+    rec.stopped = Date.now();
+    clearInterval(rec.timer);
+    try { if (rec.recorder.state !== "inactive") rec.recorder.stop(); else this._recDone(rec); } catch (error) { this._recDone(rec); }
+  }
+
+  async _recDone(rec) {
+    if (rec.done) return;
+    rec.done = true;
+    rec.stream.getTracks().forEach((track) => track.stop());
+    if (this._chatRec === rec) this._chatRec = null;
+    const seconds = ((rec.stopped || Date.now()) - rec.started) / 1000;
+    if (!rec.send || !rec.chunks.length || seconds < 1) {
+      if (rec.send) this._message = { kind: "error", text: "Vocale troppo corto: registra almeno un secondo." };
+      this._render();
+      return;
+    }
+    const type = (rec.recorder.mimeType || rec.chunks[0].type || "audio/webm").split(";")[0];
+    const blob = new Blob(rec.chunks, { type });
+    if (blob.size > 12 * 1024 * 1024) {
+      this._message = { kind: "error", text: "Vocale troppo lungo." };
+      this._render();
+      return;
+    }
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
+    this._chatBusy = rec.key;
+    this._render();
+    try {
+      await this._service("send_chat_file", { chat_id: rec.key, data, mimetype: type, filename: `vocale.${ext}`, voice: true });
+      this._message = { kind: "ok", text: `Vocale inviato (${this._recClock(rec)}).` };
+    } catch (error) {
+      this._message = { kind: "error", text: (error && error.message) || "Vocale non inviato." };
+    }
+    this._chatBusy = "";
+    this._refreshWaChats(true);
+    this._render();
   }
 
   /**
@@ -26534,6 +26686,14 @@ class SpaBookingCard extends HTMLElement {
       .note-box.op { background: rgba(31, 168, 85, .08); border: 1px solid rgba(31, 168, 85, .25); }
       .note-box.desk { background: rgba(224, 161, 6, .08); border: 1px solid rgba(224, 161, 6, .3); }
       .appt-note ha-icon { --mdc-icon-size: 13px; vertical-align: -2px; margin-right: 3px; }
+      .chat-audio-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+      .chat-audio-wrap ha-icon { --mdc-icon-size: 18px; color: #1fa855; }
+      .chat-audio { height: 36px; max-width: 260px; }
+      .chat-rec { align-items: center; }
+      .chat-rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #d93025; animation: sb-rec 1s infinite; flex: none; }
+      @keyframes sb-rec { 50% { opacity: .25; } }
+      .chat-rec-label { color: var(--secondary-text-color); font-size: 13px; }
+      .chat-rec-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 40px; }
       .bubble-del { border: 0; background: transparent; padding: 0 0 0 4px; margin: 0; cursor: pointer; color: inherit; opacity: .55; line-height: 0; }
       .bubble-del ha-icon { --mdc-icon-size: 15px; }
       .bubble-del:hover { opacity: 1; color: var(--error-color, #d93025); }
