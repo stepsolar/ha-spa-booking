@@ -5140,11 +5140,22 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if client_id and not any(c["id"] == client_id for c in self.clients):
                 client_id = None
             request = None
-            # 3.32.3: from the time the buyer wrote, if the day allows it,
-            # otherwise from the opening («orario da definire»).
-            for first in ([chosen] if chosen else []) + [opening]:
-                when = (f"alle {first} (scritta dal cliente: «{voucher.get('arrival_text') or first}»)"
-                        if first == chosen else "orario da definire")
+            # 3.32.3: from the time the buyer wrote. 3.32.4: if nobody is free
+            # then, from the free time of that day closest to it, earlier or
+            # later; with no free time at all, from the opening («orario da
+            # definire»).
+            free = await self._async_free_start(date.fromisoformat(day), _entries, chosen) if chosen else ""
+            written = voucher.get("arrival_text") or chosen
+            for first in ([free] if free else []) + [opening]:
+                if first == chosen:
+                    when = f"alle {first} (scritta dal cliente: «{written}»)"
+                elif first == free:
+                    when = (f"alle {first}, la prima ora libera più vicina (il cliente aveva scritto"
+                            f" «{written}»: a quell'ora non c'è posto)")
+                elif chosen:
+                    when = f"orario da definire (il cliente aveva scritto «{written}»: nessuna ora libera quel giorno)"
+                else:
+                    when = "orario da definire"
                 note = (f"Dallo shop online: ordine {voucher.get('wp_order_id') or '—'}, voucher {voucher['code']}"
                         f" ({voucher.get('wp_product_name') or 'prodotto'}). Data d'arrivo scelta dal cliente:"
                         f" {when}.")
@@ -5167,6 +5178,41 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             asked.add(voucher["code"])
             made += 1
         return made
+
+    async def _async_free_start(self, day: date, entries_from, wanted: str) -> str:
+        """The start closest to ``wanted`` (HH:MM) when the whole request fits (3.32.4).
+
+        ``entries_from(start)`` gives the entries of the request from that
+        start: every one must find its place (operator or shared place) as on
+        the website, one after the other. Earlier or later starts count the
+        same, by distance; "" when the day has none.
+        """
+        trial = entries_from(wanted)
+        if not trial:
+            return ""
+        try:
+            offered = await self.async_public_availability(day, trial[0]["treatment_id"], [], strict=False)
+        except ValidationError:
+            return ""
+        target = self._minutes_of(wanted)
+        starts = sorted({slot["time"] for slot in offered.get("slots") or []},
+                        key=lambda t: (abs(self._minutes_of(t) - target), self._minutes_of(t)))
+        for start in starts:
+            planned: list[dict[str, Any]] = []
+            fits = True
+            for entry in entries_from(start):
+                try:
+                    times = await self.async_public_availability(day, entry["treatment_id"], planned, strict=False)
+                except ValidationError:
+                    fits = False
+                    break
+                if entry["time"] not in {slot["time"] for slot in times.get("slots") or []}:
+                    fits = False
+                    break
+                planned.append(self.plan_public_entry(day, entry["treatment_id"], entry["time"], planned))
+            if fits:
+                return start
+        return ""
 
     def wp_gift_cards_list(self) -> list[dict[str, Any]]:
         """The gift cards sold here that the shop accepts (3.18.0).
