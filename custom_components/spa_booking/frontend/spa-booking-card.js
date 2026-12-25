@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.32.2";
+const CARD_VERSION = "3.32.3";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -11969,8 +11969,11 @@ class SpaBookingCard extends HTMLElement {
         el("span", {}, el("ha-icon", { icon: "mdi:pencil" }),
           voucher.source === "wordpress" ? `Shop online${voucher.wp_order_id ? ` · ordine #${voucher.wp_order_id}` : ""}` : `Creato da ${voucher.created_by_name || "—"}`),
         // 3.31.0: the «Data d'arrivo» chosen on the shop, and its request.
-        voucher.arrival_date ? el("span", { class: "ticket-arrival" }, el("ha-icon", { icon: "mdi:calendar-check-outline" }),
-          `Data d'arrivo: ${this._dateIt(voucher.arrival_date)}`,
+        // 3.32.3: with its time, or as the buyer wrote it when unreadable.
+        voucher.arrival_date || voucher.arrival_text ? el("span", { class: "ticket-arrival" }, el("ha-icon", { icon: "mdi:calendar-check-outline" }),
+          voucher.arrival_date
+            ? `Data d'arrivo: ${this._dateIt(voucher.arrival_date)}${voucher.arrival_time ? ` ore ${voucher.arrival_time}` : ""}`
+            : `Data d'arrivo: «${voucher.arrival_text}»`,
           voucher.request_id ? this._voucherRequestLink(voucher.request_id) : null) : null,
         voucher.source === "wordpress" && voucher.message ? el("span", {}, el("ha-icon", { icon: "mdi:heart-outline" }), `«${voucher.message}»`) : null,
         voucher.package_note ? el("span", {}, el("ha-icon", { icon: "mdi:package-variant" }), `Incluso: ${voucher.package_note}`) : null,

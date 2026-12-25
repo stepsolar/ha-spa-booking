@@ -12,8 +12,9 @@ the voucher appears at once instead of at the next check.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 import hmac
+import re
 from typing import Any
 
 from aiohttp import ClientError, web
@@ -186,15 +187,85 @@ async def coupon_use(session: Any, base: str, secret: str, code: str) -> dict[st
     return await _request(session, "POST", base, secret, "/coupon-use", json={"code": code})
 
 
+#: 3.32.3: the months as the buyers write them («28 dicembre», «28 dic.»).
+_MONTHS = {"gen": 1, "feb": 2, "mar": 3, "apr": 4, "mag": 5, "giu": 6,
+           "lug": 7, "ago": 8, "set": 9, "ott": 10, "nov": 11, "dic": 12}
+_ISO_RE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
+_NUMERIC_RE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})")
+_SHORT_RE = re.compile(r"(\d{1,2})/(\d{1,2})(?!\d)")
+_WORDS_RE = re.compile(r"(\d{1,2})\s*(?:°\s*)?(?:di\s+)?([a-z]{3,})\.?(?:\s+(\d{4}))?")
+_TIME_RE = re.compile(r"(?<!\d)(\d{1,2})[:.](\d{2})(?!\d)|\bore\s*(\d{1,2})(?!\d)")
+
+
+def _order_day(item: dict[str, Any]) -> date:
+    try:
+        return datetime.strptime(str(item.get("order_date") or "")[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return datetime.now().date()
+
+
+def _arrival(item: dict[str, Any]) -> tuple[str, str]:
+    """The «Data d'arrivo» of the buyer as (YYYY-MM-DD, HH:MM), each "" if missing.
+
+    The field is free text on the shop: «28/12/2026», but also «28 dicembre
+    18.00» (3.32.3). Without the year it is the first such day from the order.
+    """
+    text = str(item.get("arrival_date") or "").strip().lower()
+    if not text:
+        return "", ""
+    found = None
+    for regex, order in ((_ISO_RE, "ymd"), (_NUMERIC_RE, "dmy"), (_WORDS_RE, "dMy"), (_SHORT_RE, "dm")):
+        for match in regex.finditer(text):
+            parts = dict(zip(order, match.groups(), strict=False))
+            if "M" in parts:
+                month = _MONTHS.get(parts["M"][:3])
+                if month is None:
+                    continue
+                parts["m"] = str(month)
+            found = (parts, match.span())
+            break
+        if found:
+            break
+    day = ""
+    rest = text
+    if found:
+        parts, (start, end) = found
+        rest = text[:start] + " " + text[end:]
+        base = _order_day(item)
+        year = parts.get("y")
+        try:
+            if year:
+                value = date(int(year) + (2000 if len(year) == 2 else 0), int(parts["m"]), int(parts["d"]))
+            else:
+                value = date(base.year, int(parts["m"]), int(parts["d"]))
+                if value < base:
+                    value = value.replace(year=base.year + 1)
+            day = value.isoformat()
+        except ValueError:
+            day = ""
+    clock = ""
+    match = _TIME_RE.search(rest)
+    if match:
+        hour = int(match.group(1) or match.group(3))
+        minute = int(match.group(2) or 0)
+        if hour < 24 and minute < 60:
+            clock = f"{hour:02d}:{minute:02d}"
+    return day, clock
+
+
 def arrival_of(item: dict[str, Any]) -> str:
     """The «Data d'arrivo» the buyer chose (plugin 1.9.0) as YYYY-MM-DD, or ""."""
-    text = str(item.get("arrival_date") or "").strip()[:10]
-    for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y"):
-        try:
-            return datetime.strptime(text, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    return ""
+    return _arrival(item)[0]
+
+
+def arrival_time_of(item: dict[str, Any]) -> str:
+    """The time written with the «Data d'arrivo» (3.32.3) as HH:MM, or ""."""
+    return _arrival(item)[1]
+
+
+def arrival_text_of(item: dict[str, Any]) -> str:
+    """The «Data d'arrivo» as the buyer wrote it (3.32.3), shown when unreadable."""
+    return str(item.get("arrival_date") or "").strip()[:80]
 
 
 def expiry_of(item: dict[str, Any]) -> str:

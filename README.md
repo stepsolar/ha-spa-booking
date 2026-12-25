@@ -117,6 +117,17 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.32.3** — (serve il riavvio di Home Assistant)
+  - **Data d'arrivo scritta a parole**: nello shop il campo «Data d'arrivo» è
+    libero e alcuni clienti scrivono «28 dicembre 18.00» invece di
+    «28/12/2026». Spa Booking lo leggeva solo nel secondo modo, quindi il
+    voucher restava senza data. Ora capisce anche il mese a parole, il giorno
+    senza l'anno (il primo dopo l'ordine) e l'orario. Il voucher mostra
+    «Data d'arrivo: 28/12/2026 ore 18:00», e la richiesta parte da
+    quell'orario. Se non riesce a leggere la data, mostra il testo così come
+    l'ha scritto il cliente. I voucher già arrivati si aggiornano alla
+    prossima lettura dello shop.
+
 - **v3.32.2** — (serve il riavvio di Home Assistant)
   - **Vocali che si ascoltano sul telefono**: prima arrivavano con il tasto
     play ma il telefono diceva «Questo audio non è disponibile a causa di un
