@@ -162,7 +162,7 @@ const NOTIFY_MESSAGES = [
   },
   {
     // 3.33.0: from any appointment, the reception sends how to pay.
-    id: "bank_details", group: "Prima della visita", icon: "mdi:bank-outline",
+    id: "bank_details", group: "Prima della visita", icon: "mdi:bank-transfer",
     title: "Estremi bancari", key: "bank_details_message",
     when: () => "Dal dettaglio di un appuntamento", auto: () => false,
     description: "Pulsante «Invia IBAN» nel dettaglio di ogni appuntamento (solo reception): parte con il saldo, si può scegliere l'acconto o un altro importo e correggere il testo prima di inviarlo. Intestatario e IBAN sono quelli della Richiesta acconto.",
