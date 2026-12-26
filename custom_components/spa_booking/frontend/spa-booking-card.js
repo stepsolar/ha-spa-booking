@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.32.4";
+const CARD_VERSION = "3.33.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -161,6 +161,17 @@ const NOTIFY_MESSAGES = [
     ],
   },
   {
+    // 3.33.0: from any appointment, the reception sends how to pay.
+    id: "bank_details", group: "Prima della visita", icon: "mdi:bank-outline",
+    title: "Estremi bancari", key: "bank_details_message",
+    when: () => "Dal dettaglio di un appuntamento", auto: () => false,
+    description: "Pulsante «Invia IBAN» nel dettaglio di ogni appuntamento (solo reception): parte con il saldo, si può scegliere l'acconto o un altro importo e correggere il testo prima di inviarlo. Intestatario e IBAN sono quelli della Richiesta acconto.",
+    chips: [["{nome}", "Nome"], ["{importo}", "Importo"], ["{causale}", "Causale"], ["{data}", "Giorno"], ["{codice}", "Codice prenotazione"], ["{intestatario}", "Intestatario"], ["{iban}", "IBAN"], ["{bic}", "BIC (la riga sparisce se è vuoto)"]],
+    options: (draft, changed) => [
+      NOTIFY_FIELD("Banca / BIC-SWIFT (per i bonifici dall'estero)", NOTIFY_TEXT(draft, "deposit_bic", changed, "facoltativo")),
+    ],
+  },
+  {
     id: "summary", group: "Prima della visita", icon: "mdi:check-decagram-outline",
     title: "Conferma prenotazione", key: "summary_message",
     when: () => "Quando si conferma", auto: () => false,
@@ -300,6 +311,7 @@ const OPERATOR_MESSAGES = [
 const NOTIFY_SAVE_KEYS = [
   "request_message", "request_propose_message", "request_propose_alt_intro", "request_propose_alt_line",
   "deposit_message", "deposit_intestatario", "deposit_iban", "summary_message", "guest_header",
+  "bank_details_message", "deposit_bic",
   "appointment_reminder_message", "appointment_reminder_auto", "appointment_reminder_hours",
   "cancel_message", "change_message",
   "move_proposal_message",
@@ -2991,6 +3003,89 @@ class SpaBookingCard extends HTMLElement {
     this._render();
   }
 
+  /** What is left to pay on an appointment's booking (3.33.0), for the button. */
+  _bankDue(appointment) {
+    return this._appointmentTotals(appointment).due;
+  }
+
+  /** «Invia IBAN» (3.33.0): the balance first, then acconto or another amount. */
+  async _openBankPopup(appointment) {
+    try {
+      const info = await this._service("send_bank_details", { appointment_id: appointment.id, kind: "due", preview: true });
+      this._bankPopup = { id: appointment.id, kind: "due", info, amount: String(info.due || "").replace(".", ","),
+        message: info.message || "", edited: false };
+    } catch (error) {
+      this._message = { kind: "error", text: String(error.message || error) };
+    }
+    this._render();
+  }
+
+  async _bankRefresh(kind, amount) {
+    const draft = this._bankPopup;
+    if (!draft) return;
+    draft.kind = kind;
+    const value = kind === "due" ? draft.info.due : kind === "deposit" ? draft.info.deposit : parseFloat(String(amount || "").replace(",", "."));
+    draft.amount = value > 0 ? String(value).replace(".", ",") : String(amount || "");
+    if (!(value > 0)) { this._render(); return; }
+    try {
+      const r = await this._service("send_bank_details", { appointment_id: draft.id, kind, amount: value, preview: true });
+      draft.message = r.message || draft.message;
+      draft.edited = false;
+    } catch (error) { /* keep the text */ }
+    this._render();
+  }
+
+  async _confirmBankPopup() {
+    const draft = this._bankPopup;
+    const value = parseFloat(String(draft.amount || "").replace(",", "."));
+    if (!(value > 0)) {
+      this._message = { kind: "error", text: "Indica un importo maggiore di zero." };
+      this._render();
+      return;
+    }
+    this._bankPopup = null;
+    try {
+      await this._call("send_bank_details", { appointment_id: draft.id, kind: draft.kind, amount: value, message: draft.message });
+    } catch (error) { /* message already shown */ }
+  }
+
+  _renderBankPopup() {
+    const draft = this._bankPopup;
+    const info = draft.info || {};
+    const close = () => { this._bankPopup = null; this._render(); };
+    const sheet = el("div", { class: "detail-sheet pay-sheet" }, el("h3", {}, "Invia estremi bancari"));
+    if ((info.appointment_ids || []).length > 1) {
+      sheet.appendChild(el("div", { class: "dim small" }, `Un solo messaggio per tutta la prenotazione (${info.appointment_ids.length} appuntamenti).`));
+    }
+    const kinds = [
+      ["due", "Saldo", info.due, "mdi:cash"],
+      ["deposit", "Acconto", info.deposit, "mdi:cash-clock"],
+      ["other", "Altro importo", null, "mdi:pencil-outline"],
+    ].filter(([id, , value]) => id !== "deposit" || value > 0);
+    sheet.appendChild(el("div", { class: "field" }, el("span", {}, "Importo"),
+      el("div", { class: "pay-methods" }, kinds.map(([id, label, value, icon]) => el("button", {
+        type: "button", class: `pay-m${draft.kind === id ? " on" : ""}`,
+        on: { click: () => this._bankRefresh(id, id === "other" ? draft.amount : value) },
+      }, el("ha-icon", { icon }), el("span", {}, value != null ? `${label} ${euro(value)}` : label))))));
+    if (draft.kind === "other") {
+      sheet.appendChild(el("label", { class: "field" }, el("span", {}, "Importo (€)"),
+        el("input", { class: "input pay-amount", type: "text", inputmode: "decimal", value: draft.amount || "", placeholder: "0,00",
+          on: { input: (event) => { draft.amount = event.target.value; },
+            change: (event) => this._bankRefresh("other", event.target.value),
+            keydown: (event) => { event.stopPropagation(); } } })));
+    }
+    sheet.appendChild(el("label", { class: "field" }, el("span", {}, "Messaggio WhatsApp"),
+      el("textarea", { class: "input", rows: 12, value: draft.message || "",
+        on: { input: (event) => { draft.message = event.target.value; draft.edited = true; },
+          keydown: (event) => { event.stopPropagation(); } } })));
+    sheet.appendChild(el("div", { class: "dim small" }, `A ${info.phone || "—"} · intestatario e IBAN da Configurazione › Notifiche.`));
+    sheet.appendChild(el("div", { class: "row" },
+      el("button", { class: "btn primary wa", disabled: this._busy, on: { click: () => this._confirmBankPopup() } },
+        el("ha-icon", { icon: "mdi:whatsapp" }), "Invia"),
+      el("button", { class: "btn", on: { click: close } }, "Annulla")));
+    return el("div", { class: "detail-backdrop", on: { click: (event) => { if (event.target === event.currentTarget) close(); } } }, sheet);
+  }
+
   /** The taking popup, over a backdrop like the appointment detail. */
   _renderPayPopup() {
     const draft = this._payPopup;
@@ -3448,6 +3543,7 @@ class SpaBookingCard extends HTMLElement {
       send_operator_message: "Messaggio inviato all'operatrice.",
       send_guest_summary: "Messaggio inviato all'ospite.",
       send_deposit_request: "Richiesta acconto inviata all'ospite.",
+      send_bank_details: "Estremi bancari inviati all'ospite su WhatsApp.",
       cancel_appointment: "Appuntamento annullato.",
       delete_appointment: "Appuntamento eliminato.",
       check_in_appointment: "Ingresso registrato.",
@@ -4256,6 +4352,7 @@ class SpaBookingCard extends HTMLElement {
     if (this._detailId && !this._detailInline) add(root, this._renderDetail());
     this._detailInline = false;
     if (this._payPopup) add(root, this._renderPayPopup());
+    if (this._bankPopup) add(root, this._renderBankPopup());
     if (this._cancelPopup) add(root, this._renderCancelPopup());
     if (this._loyaltyPopup) add(root, this._renderLoyaltyPopup());
     if (this._gatePopup) add(root, this._renderGatePopup());
@@ -6018,6 +6115,23 @@ class SpaBookingCard extends HTMLElement {
                 },
                 el("ha-icon", { icon: "mdi:bank-transfer" }),
                 appointment.deposit_request_sent ? "Reinvia richiesta" : "Richiedi acconto")))
+          : null,
+        // 3.33.0: the bank details to pay, from any appointment not settled,
+        // for the reception only (not the masseuses).
+        (!cancelled && this._can("offers") && client && client.phone && this._bankDue(appointment) > 0)
+          ? this._detailLine("Bonifico",
+              el("span", { class: "wa-send-cell" },
+                el("span", { class: appointment.bank_details_sent_at ? "detail-value ok" : "dim" },
+                  appointment.bank_details_sent_at
+                    ? `inviati ${shortDate(appointment.bank_details_sent_at)} ${timeOf(parseDate(appointment.bank_details_sent_at))}`
+                      + (Number(appointment.bank_details_amount) ? ` · ${euro(Number(appointment.bank_details_amount))}` : "")
+                      + ({ due: " (saldo)", deposit: " (acconto)", other: "" }[appointment.bank_details_kind] || "")
+                    : "estremi bancari non inviati"),
+                el("button", {
+                  class: `btn small ${appointment.bank_details_sent_at ? "" : "wa"}`,
+                  disabled: this._busy,
+                  on: { click: (event) => { event.stopPropagation(); this._openBankPopup(appointment); } },
+                }, el("ha-icon", { icon: "mdi:bank-transfer" }), appointment.bank_details_sent_at ? "Reinvia IBAN" : "Invia IBAN")))
           : null,
         // Appointment summary: send it by hand at any time, e.g. when the desk
         // confirmed by phone and the guest asks for the details in writing.

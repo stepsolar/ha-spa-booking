@@ -117,6 +117,15 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.33.0** — (serve il riavvio di Home Assistant)
+  - **Invia IBAN da ogni appuntamento** (solo reception): nel dettaglio di un
+    appuntamento non saldato, il pulsante **Invia IBAN** manda al cliente su
+    WhatsApp gli estremi per il bonifico. Parte con il **saldo** di tutta la
+    prenotazione; si può scegliere l'acconto o un altro importo e correggere
+    il testo prima dell'invio. La causale è pronta (nome, codice, giorno).
+    L'appuntamento ricorda quando è partito e quanto. Il testo si modifica in
+    Notifiche › Estremi bancari, con il campo facoltativo BIC/SWIFT.
+
 - **v3.32.4** — (serve il riavvio di Home Assistant)
   - **Richiesta dallo shop all'ora libera più vicina**: se il cliente ha
     scritto un orario (es. «28 dicembre 18.00») ma a quell'ora non c'è posto,

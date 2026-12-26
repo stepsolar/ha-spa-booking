@@ -35,6 +35,7 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    DEFAULT_BANK_DETAILS_MESSAGE,
     EVENT_ANSWER_REQUEST,
     OPERATOR_MESSAGE_DEFAULTS,
     KEY_VOUCHERS,
@@ -2720,6 +2721,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # «prenotazione modificata» rather than a plain confirmation.
             rebuilt["confirmation_sent_at"] = appointment.get("confirmation_sent_at", "")
             rebuilt["deposit_request_sent_at"] = appointment.get("deposit_request_sent_at", "")
+            for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
+                rebuilt[key] = appointment.get(key, "" if key != "bank_details_amount" else 0)
             moved = (rebuilt.get("start") != appointment.get("start")
                      or rebuilt.get("treatment_id") != appointment.get("treatment_id"))
             rebuilt["changed_at"] = dt_util.utcnow().isoformat() if moved else appointment.get("changed_at", "")
@@ -6480,6 +6483,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         appointment["reminder_sent_at"] = existing_appt.get("reminder_sent_at", "")
                         appointment["confirmation_sent_at"] = existing_appt.get("confirmation_sent_at", "")
                         appointment["deposit_request_sent_at"] = existing_appt.get("deposit_request_sent_at", "")
+                        for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
+                            appointment[key] = existing_appt.get(key, "" if key != "bank_details_amount" else 0)
                         appointment["review_request_sent"] = existing_appt.get("review_request_sent", False)
                         appointment["deposit_request_sent"] = existing_appt.get("deposit_request_sent", False)
                         kept_ids.add(existing_appt["id"])
@@ -9152,6 +9157,120 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "result": result,
             "deposit_request_sent": appointment["deposit_request_sent"],
         }
+
+    def _party_of(self, appointment_id: str) -> list[dict[str, Any]]:
+        """The appointment and the others of its booking (same batch, same client)."""
+        anchor = self._find(self.appointments, appointment_id, "Appuntamento")
+        batch = anchor.get("batch_id")
+        party = [anchor]
+        if batch:
+            party += [
+                other for other in self.appointments
+                if other is not anchor and other.get("batch_id") == batch
+                and other.get("status") != STATUS_CANCELLED
+                and other.get("client_id") == anchor.get("client_id")
+            ]
+        return sorted(party, key=lambda a: str(a.get("start") or ""))
+
+    def bank_details_of(self, appointment_id: str) -> dict[str, Any]:
+        """What the «Invia IBAN» window starts from (3.33.0).
+
+        The balance and the deposit of the whole booking (a party is one
+        transfer), the people in it and the message with the balance.
+        """
+        party = self._party_of(appointment_id)
+        payloads = [self.appointment_payload(a) for a in party]
+        total = collected = deposit = 0.0
+        for payload in payloads:
+            part = self._payment_totals(payload)
+            total += float(part.get("total") or 0)
+            collected += float(part.get("collected") or 0)
+            deposit += float(payload.get("deposit_amount") or 0)
+        due = round(max(0.0, total - collected), 2)
+        return {
+            "appointment_ids": [a["id"] for a in party],
+            "total": round(total, 2),
+            "collected": round(collected, 2),
+            "due": due,
+            "deposit": round(deposit, 2),
+            "phone": str((payloads[0].get("client") or {}).get("phone") or ""),
+            "message": self.format_bank_details(payloads, due),
+        }
+
+    def format_bank_details(self, payloads: list[dict[str, Any]], amount: float) -> str:
+        """The bank details message for a booking (3.33.0)."""
+        settings = self._data[KEY_SETTINGS]
+        template = str(settings.get("bank_details_message") or "").strip() or DEFAULT_BANK_DETAILS_MESSAGE
+        ordered = sorted(payloads, key=lambda p: str(p.get("start_local") or ""))
+        client = (ordered[0].get("client") or {}) if ordered else {}
+        first_name = str(client.get("first_name") or "").strip()
+        full_name = str(client.get("full_name") or "").strip() or " ".join(
+            part for part in (first_name, str(client.get("last_name") or "").strip()) if part)
+        days = sorted({str(p.get("start_local") or "")[:10] for p in ordered if p.get("start_local")})
+        day_text = " e ".join(_day_words(day) for day in days) if days else "—"
+        short_days = ", ".join(f"{day[8:10]}/{day[5:7]}" for day in days)
+        codes = ", ".join(dict.fromkeys(str(p.get("code") or "") for p in ordered if p.get("code")))
+        reason = " · ".join(part for part in (full_name, codes, f"Spa {short_days}" if short_days else "") if part)
+        bic = str(settings.get("deposit_bic") or "").strip()
+        lines = [line for line in template.split("\n") if bic or "{bic}" not in line]
+        values = {
+            "{nome}": first_name or "ospite",
+            "{importo}": f"{amount:.2f}".replace(".", ",") if amount else "—",
+            "{causale}": reason or "—",
+            "{data}": day_text,
+            "{codice}": codes or "—",
+            "{intestatario}": str(settings.get("deposit_intestatario") or "").strip() or DEFAULT_DEPOSIT_INTESTATARIO,
+            "{iban}": str(settings.get("deposit_iban") or "").strip() or DEFAULT_DEPOSIT_IBAN,
+            "{bic}": bic,
+        }
+        text = "\n".join(lines)
+        for key, value in values.items():
+            text = text.replace(key, value)
+        return text
+
+    async def async_send_bank_details(
+        self, appointment_id: str, *, amount: float | None = None, kind: str = "due",
+        message: str = "", preview: bool = False,
+    ) -> dict[str, Any]:
+        """Send the guest the bank details to pay her booking (3.33.0).
+
+        Any appointment of a client with a phone: the reception picks the
+        amount (the balance by default, the deposit or another one) and may
+        edit the text before it goes. The whole booking is one message and
+        every appointment of it records when, how much and which.
+        """
+        info = self.bank_details_of(appointment_id)
+        if kind not in ("due", "deposit", "other"):
+            raise ValidationError("Importo non valido: saldo, acconto o altro")
+        value = {"due": info["due"], "deposit": info["deposit"]}.get(kind, 0.0) if amount is None else amount
+        value = round(float(value or 0), 2)
+        if value <= 0:
+            raise ValidationError(
+                "Non c'è niente da saldare" if kind == "due" else "Indica un importo maggiore di zero")
+        party = [self._find(self.appointments, item, "Appuntamento") for item in info["appointment_ids"]]
+        text = str(message or "").strip() or self.format_bank_details(
+            [self.appointment_payload(a) for a in party], value)
+        if preview:
+            return {**info, "amount": value, "kind": kind, "message": text, "sent": False}
+        chat_id = messaging.whatsapp_chat_id(info["phone"])
+        if not chat_id:
+            raise ValidationError("Il cliente non ha un telefono per WhatsApp")
+        try:
+            result = await messaging.async_send_whatsapp(self.hass, chat_id, text, waha=self.waha)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Invio estremi bancari a %s fallito: %s", info["phone"] or "?", err)
+            return {"appointment_id": appointment_id, "sent": False, "error": str(err)}
+        sent = bool(result.get("sent"))
+        if sent:
+            async with self._lock:
+                now = dt_util.utcnow().isoformat()
+                for appointment in party:
+                    appointment["bank_details_sent_at"] = now
+                    appointment["bank_details_amount"] = value
+                    appointment["bank_details_kind"] = kind
+                await self._async_save()
+        return {"appointment_id": appointment_id, "appointment_ids": info["appointment_ids"],
+                "sent": sent, "amount": value, "kind": kind, "result": result}
 
     def format_promo(
         self,

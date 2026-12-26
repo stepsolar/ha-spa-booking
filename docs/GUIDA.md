@@ -183,10 +183,22 @@ riporta a lato. La scelta resta per le volte successive.
   Spa Booking), Recensione.
 - **Conferma e promemoria WhatsApp**: «non inviata» o la data dell'invio,
   con *Invia* / *Reinvia*. In attesa: **Richiedi acconto**.
+- **Bonifico · Invia IBAN** (3.33, solo reception): in ogni appuntamento non
+  ancora saldato. Apre una finestra già pronta con il **saldo** di tutta la
+  prenotazione (le persone dello stesso gruppo sono un solo messaggio). Con un
+  tocco si passa all'**Acconto** o ad **Altro importo**. Il messaggio contiene
+  importo, intestatario, IBAN, BIC (se impostato) e la **causale**: nome,
+  codice e giorno. Si può correggere prima di premere **Invia**. Poi la riga
+  mostra quando è partito e l'importo, per esempio «inviati 26/12 11:40 · 50,00 €
+  (saldo)», e il pulsante diventa *Reinvia IBAN*. Il testo si cambia in
+  Configurazione › Notifiche › **Estremi bancari**; intestatario e IBAN sono
+  quelli della Richiesta acconto.
 - **Inserito da** e, per l'Amministratore, lo **storico modifiche** (chi ha
   cambiato cosa e quando).
 
 ![Entrata di gruppo](anteprime/75-entrata-gruppo.png)
+
+![Invia IBAN: saldo, acconto o altro importo](anteprime/178-invia-iban.png)
 
 **Confermare una prenotazione di gruppo.** *Conferma* su una prenotazione
 in attesa di più persone o trattamenti apre un popup: **Tutto il gruppo**,

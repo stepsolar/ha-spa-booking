@@ -178,6 +178,7 @@ SERVICE_LOW_SPA = "low_spa"
 SERVICE_AI = "ai"
 SERVICE_SYNC = "sync"
 SERVICE_SEND_DEPOSIT_REQUEST = "send_deposit_request"
+SERVICE_SEND_BANK_DETAILS = "send_bank_details"
 SERVICE_SEND_PROMO = "send_promo"
 SERVICE_PROMO_AUTOMATIC = "promo_automatico"
 SERVICE_SEND_REMINDERS = "send_reminders"
@@ -323,6 +324,7 @@ ALL_SERVICES = (
     SERVICE_AI,
     SERVICE_SYNC,
     SERVICE_SEND_DEPOSIT_REQUEST,
+    SERVICE_SEND_BANK_DETAILS,
     SERVICE_SEND_REMINDERS,
     SERVICE_SEND_REVIEW_REQUESTS,
     SERVICE_VOUCHER_EXPIRY_REMINDER,
@@ -982,6 +984,8 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("deposit_intestatario"): vol.Any(cv.string, None),
         vol.Optional("deposit_iban"): vol.Any(cv.string, None),
         vol.Optional("deposit_message"): vol.Any(cv.string, None),
+        vol.Optional("bank_details_message"): vol.Any(cv.string, None),
+        vol.Optional("deposit_bic"): vol.Any(cv.string, None),
         vol.Optional("deposit_test_phone"): vol.Any(cv.string, None),
         # Guest-facing summary headline (hotel name after the title).
         vol.Optional("guest_header"): vol.Any(cv.string, None),
@@ -1584,6 +1588,18 @@ SEND_GUEST_SUMMARY_SCHEMA = vol.Schema(
         # 3.16.0: "change" = «prenotazione modificata», "confirm" = the
         # confirmation; empty = the change when the booking was moved.
         vol.Optional("kind", default=""): vol.In(["", "change", "confirm"]),
+    },
+    extra=vol.PREVENT_EXTRA,
+)
+
+#: 3.33.0: the bank details from any appointment (the balance by default).
+SEND_BANK_DETAILS_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_APPOINTMENT_ID): cv.string,
+        vol.Optional("kind", default="due"): vol.In(["due", "deposit", "other"]),
+        vol.Optional("amount"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+        vol.Optional("message"): vol.Any(None, vol.All(cv.string, vol.Length(max=4000))),
+        vol.Optional("preview", default=False): cv.boolean,
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -2446,6 +2462,14 @@ async def _async_send_guest_summary(call: ServiceCall) -> ServiceResponse:
         only=bool(call.data.get("only")),
         kind=str(call.data.get("kind") or ""),
     )
+
+
+async def _async_send_bank_details(call: ServiceCall) -> ServiceResponse:
+    """Send the guest the bank details of her booking (3.33.0)."""
+    data = call.data
+    return await _coordinator(call).async_send_bank_details(
+        data[ATTR_APPOINTMENT_ID], amount=data.get("amount"), kind=data.get("kind", "due"),
+        message=str(data.get("message") or ""), preview=bool(data.get("preview")))
 
 
 async def _async_send_deposit_request(call: ServiceCall) -> ServiceResponse:
@@ -3794,6 +3818,11 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
         SEND_GUEST_SUMMARY_SCHEMA,
         SupportsResponse.ONLY,
     ),
+    SERVICE_SEND_BANK_DETAILS: (
+        _async_send_bank_details,
+        SEND_BANK_DETAILS_SCHEMA,
+        SupportsResponse.ONLY,
+    ),
     SERVICE_SEND_DEPOSIT_REQUEST: (
         _async_send_deposit_request,
         SEND_DEPOSIT_REQUEST_SCHEMA,
@@ -4054,6 +4083,8 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_AI: "admin",
     SERVICE_SYNC: "admin",
     SERVICE_SEND_DEPOSIT_REQUEST: "operator",
+    # 3.33.0: the reception only, not the masseuses.
+    SERVICE_SEND_BANK_DETAILS: "operator",
     SERVICE_SEND_REVIEW_REQUESTS: "operator",
     SERVICE_SEND_REMINDERS: "operator",
     SERVICE_SEND_EXTERNAL_MESSAGE: "operator",
