@@ -249,6 +249,27 @@ DEFAULT_DEPOSIT_MESSAGE: Final = "\n".join(
     ]
 )
 
+#: 3.33.0: the bank details for paying a booking, sent from any appointment by
+#: the reception. Placeholders: {nome}, {importo}, {causale}, {data},
+#: {codice}, {intestatario}, {iban}, {bic} (a line with an empty {bic} goes).
+DEFAULT_BANK_DETAILS_MESSAGE: Final = "\n".join(
+    [
+        "Gentile {nome}, ecco i dati per il pagamento della Sua prenotazione"
+        " del {data} 🌿",
+        "",
+        "💶 Importo: € {importo}",
+        "🏦 Intestatario: {intestatario}",
+        "💳 IBAN: {iban}",
+        "🏛️ BIC/SWIFT: {bic}",
+        "📝 Causale: {causale}",
+        "",
+        "Appena riceviamo il bonifico Le diamo conferma qui su WhatsApp.",
+        "Per qualsiasi domanda ci risponda pure a questo messaggio.",
+        "",
+        "Lo Staff · Il Marchese Hotel & Spa",
+    ]
+)
+
 #: The text before 2.3.5: a stored copy of it is upgraded to the new one.
 LEGACY_DEPOSIT_MESSAGE: Final = "\n".join(
     [

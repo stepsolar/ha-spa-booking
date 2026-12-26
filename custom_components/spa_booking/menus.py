@@ -130,6 +130,7 @@ _NOTIFY_PREFIXES = (
 _NOTIFY_KEYS = frozenset({
     "cancel_message", "change_message", "summary_message", "summary_test_phone", "move_proposal_message",
     "quiet_hours_start", "quiet_hours_end", "notifiche_order", "guest_header", "chat_in_cards",
+    "bank_details_message",
 })
 
 

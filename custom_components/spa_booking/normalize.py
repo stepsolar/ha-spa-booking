@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    DEFAULT_BANK_DETAILS_MESSAGE,
     DEFAULT_QUIET_HOURS_END,
     DEFAULT_QUIET_HOURS_START,
     KEY_VOUCHERS,
@@ -988,6 +989,10 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         # An empty message falls back to the built-in text.
         "deposit_message": _upgraded(raw.get("deposit_message"), DEFAULT_DEPOSIT_MESSAGE, LEGACY_DEPOSIT_MESSAGE),
         "deposit_test_phone": str(raw.get("deposit_test_phone") or "").strip(),
+        # 3.33.0: the bank details from any appointment, and the BIC for
+        # transfers from abroad (empty: its line is left out).
+        "bank_details_message": str(raw.get("bank_details_message") or "").strip() or DEFAULT_BANK_DETAILS_MESSAGE,
+        "deposit_bic": str(raw.get("deposit_bic") or "").strip(),
         # The headline shown after the title of the guest-facing appointment
         # summary. Editable from the notifications tab.
         "guest_header": str(
@@ -2023,6 +2028,11 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         # the guest is then owed «prenotazione modificata», not a confirmation.
         "changed_at": str(raw.get("changed_at") or ""),
         "deposit_request_sent_at": str(raw.get("deposit_request_sent_at") or ""),
+        # 3.33.0: when the bank details went out, how much and which (saldo,
+        # acconto, altro).
+        "bank_details_sent_at": str(raw.get("bank_details_sent_at") or ""),
+        "bank_details_amount": _bank_amount(raw.get("bank_details_amount")),
+        "bank_details_kind": str(raw.get("bank_details_kind") or ""),
         # The review request is sent once, a few hours after the appointment is
         # over. One flag per appointment: a guest with two treatments the same
         # day is asked once, not twice.
@@ -2619,3 +2629,11 @@ def _upgraded(value: Any, default: str, legacy: str) -> str:
     if not text.strip() or text.strip() == legacy.strip():
         return default
     return text
+
+
+def _bank_amount(value: Any) -> float:
+    """The amount of the bank details sent (3.33.0), 0 when unknown."""
+    try:
+        return round(max(0.0, float(value or 0)), 2)
+    except (TypeError, ValueError):
+        return 0.0

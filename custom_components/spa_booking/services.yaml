@@ -1368,6 +1368,40 @@ low_spa:
       selector:
         object:
 
+send_bank_details:
+  name: Invia estremi bancari all'ospite
+  description: >-
+    Invia all'ospite su WhatsApp intestatario, IBAN, importo e causale per
+    pagare la prenotazione con bonifico. Di solito il saldo; anche l'acconto o un
+    altro importo. Con preview restituisce solo il messaggio.
+  fields:
+    appointment_id:
+      name: ID appuntamento
+      required: true
+      selector:
+        text:
+    kind:
+      name: Importo
+      selector:
+        select:
+          options: ["due", "deposit", "other"]
+    amount:
+      name: Altro importo (€)
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+    message:
+      name: Testo (vuoto = quello di Notifiche)
+      selector:
+        text:
+          multiline: true
+    preview:
+      name: Solo anteprima
+      selector:
+        boolean:
+
 send_deposit_request:
   name: Richiedi acconto all'ospite
   description: >-
