@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.33.0";
+const CARD_VERSION = "3.34.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -158,6 +158,38 @@ const NOTIFY_MESSAGES = [
     options: (draft, changed) => [
       NOTIFY_FIELD("Intestatario bonifico", NOTIFY_TEXT(draft, "deposit_intestatario", changed, "IL MARCHESE SOC COOP ARL")),
       NOTIFY_FIELD("IBAN", NOTIFY_TEXT(draft, "deposit_iban", changed, "IT…")),
+    ],
+  },
+  {
+    // 3.34.0: the subscriptions' messages.
+    id: "subscription_sold", group: "Abbonamenti", icon: "mdi:card-account-details-star-outline",
+    title: "Abbonamento venduto", key: "subscription_sold_message",
+    when: () => "Alla creazione (o con «Invia»)", auto: () => true,
+    description: "Il titolare riceve l'abbonamento: trattamenti e ingressi, scadenza, personale e non cedibile.",
+    chips: [["{nome}", "Nome"], ["{codice}", "Codice"], ["{riepilogo}", "Ingressi rimasti"], ["{titolari}", "Titolari"], ["{dal}", "Dal"], ["{scadenza}", "Scadenza"]],
+  },
+  {
+    id: "subscription_use", group: "Abbonamenti", icon: "mdi:ticket-confirmation-outline",
+    title: "Ingresso usato", key: "subscription_use_message",
+    when: () => "A ogni ingresso scalato", auto: (draft) => draft.subscription_notify !== false,
+    description: "Dopo ogni ingresso (entrata, a mano o assente senza avviso): quanti ne restano. {nota} dice se era l'ultimo o se è stato scalato per assenza.",
+    chips: [["{nome}", "Nome"], ["{codice}", "Codice"], ["{usati}", "Ingresso usato"], ["{riepilogo}", "Ingressi rimasti"], ["{rimasti}", "Totale rimasti"], ["{scadenza}", "Scadenza"], ["{nota}", "Nota automatica"]],
+    options: (draft, changed) => [
+      el("label", { class: "nt-auto" },
+        el("input", { type: "checkbox", checked: draft.subscription_notify !== false,
+          on: { change: (event) => { draft.subscription_notify = event.target.checked; changed(); } } }),
+        el("span", {}, "Avvisa il cliente a ogni ingresso")),
+    ],
+  },
+  {
+    id: "subscription_expiry", group: "Abbonamenti", icon: "mdi:calendar-alert",
+    title: "Abbonamento in scadenza", key: "subscription_expiry_message",
+    when: (draft) => `${draft.subscription_expiry_days ?? 30} giorni prima, se restano ingressi`, auto: (draft) => Number(draft.subscription_expiry_days ?? 30) > 0,
+    description: "Una volta sola, se l'abbonamento sta per scadere e ha ancora ingressi.",
+    chips: [["{nome}", "Nome"], ["{codice}", "Codice"], ["{riepilogo}", "Ingressi rimasti"], ["{scadenza}", "Scadenza"]],
+    options: (draft, changed) => [
+      NOTIFY_FIELD("Giorni prima (0 = mai)", el("input", { class: "input", type: "number", min: 0, max: 180,
+        value: draft.subscription_expiry_days ?? 30, on: { change: (event) => { draft.subscription_expiry_days = Number(event.target.value) || 0; changed(); } } })),
     ],
   },
   {
@@ -312,6 +344,8 @@ const NOTIFY_SAVE_KEYS = [
   "request_message", "request_propose_message", "request_propose_alt_intro", "request_propose_alt_line",
   "deposit_message", "deposit_intestatario", "deposit_iban", "summary_message", "guest_header",
   "bank_details_message", "deposit_bic",
+  "subscription_sold_message", "subscription_use_message", "subscription_expiry_message",
+  "subscription_expiry_days", "subscription_notify",
   "appointment_reminder_message", "appointment_reminder_auto", "appointment_reminder_hours",
   "cancel_message", "change_message",
   "move_proposal_message",
@@ -3544,6 +3578,12 @@ class SpaBookingCard extends HTMLElement {
       send_guest_summary: "Messaggio inviato all'ospite.",
       send_deposit_request: "Richiesta acconto inviata all'ospite.",
       send_bank_details: "Estremi bancari inviati all'ospite su WhatsApp.",
+      subscription_use: "Ingresso scalato dall'abbonamento.",
+      subscription_undo: "Ingresso restituito all'abbonamento.",
+      link_subscription: "Abbonamento aggiornato sull'appuntamento.",
+      subscription_absent: "Ingresso scalato: assente senza avviso.",
+      send_subscription: "Abbonamento inviato su WhatsApp.",
+      delete_subscription: "Abbonamento eliminato.",
       cancel_appointment: "Appuntamento annullato.",
       delete_appointment: "Appuntamento eliminato.",
       check_in_appointment: "Ingresso registrato.",
@@ -6133,6 +6173,7 @@ class SpaBookingCard extends HTMLElement {
                   on: { click: (event) => { event.stopPropagation(); this._openBankPopup(appointment); } },
                 }, el("ha-icon", { icon: "mdi:bank-transfer" }), appointment.bank_details_sent_at ? "Reinvia IBAN" : "Invia IBAN")))
           : null,
+        this._subDetailLine(appointment, client, cancelled),
         // Appointment summary: send it by hand at any time, e.g. when the desk
         // confirmed by phone and the guest asks for the details in writing.
         // 2.3.1: the booking confirmation on WhatsApp, sent or resent from
@@ -11248,6 +11289,14 @@ class SpaBookingCard extends HTMLElement {
           disabled: this._busy,
           on: { click: () => { this._voucherDraftState(); this._voucherCreated = null; this._render(); } },
         }, el("ha-icon", { icon: "mdi:plus" }), "Nuovo voucher")
+        : null,
+      // 3.34.0: subscriptions («abbonamenti»), sold by the reception.
+      canCreate && !this._subDraft
+        ? el("button", {
+          class: "btn",
+          disabled: this._busy,
+          on: { click: () => { this._subDraft = this._newSubDraft(); this._voucherFilter = "abbonamenti"; this._render(); } },
+        }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), "Nuovo abbonamento")
         : null));
     // The box is null while the new voucher is not loaded yet, or once it
     // has been deleted: appending null broke the whole card (2.3.5).
@@ -11259,7 +11308,10 @@ class SpaBookingCard extends HTMLElement {
     if (canCreate && draft) wrap.appendChild(this._voucherForm());
     wrap.appendChild(this._voucherStats());
     wrap.appendChild(this._voucherFilters());
-    if (this._voucherFilter === "fedelta" || this._voucherFilter === "newsletter") {
+    if (this._voucherFilter === "abbonamenti") {
+      if (canCreate && this._subDraft) wrap.appendChild(this._subForm());
+      wrap.appendChild(this._subListBox());
+    } else if (this._voucherFilter === "fedelta" || this._voucherFilter === "newsletter") {
       wrap.appendChild(this._promoVoucherListBox(canManage, this._voucherFilter === "newsletter"));
     } else {
       wrap.appendChild(this._voucherListBox(canManage));
@@ -11307,7 +11359,7 @@ class SpaBookingCard extends HTMLElement {
   _voucherFilters() {
     const filters = [
       ["", "Tutti"], ["attivo", "Attivi"], ["scadenza", "In scadenza"],
-      ["riscattato", "Riscattati"], ["scaduto", "Scaduti"], ["fedelta", "Fedeltà"], ["newsletter", "Newsletter"],
+      ["riscattato", "Riscattati"], ["scaduto", "Scaduti"], ["abbonamenti", "Abbonamenti"], ["fedelta", "Fedeltà"], ["newsletter", "Newsletter"],
     ];
     const bar = el("div", { class: "filter-bar" });
     const chips = el("div", { class: "chips" }, filters.map(([id, label]) =>
@@ -11317,7 +11369,7 @@ class SpaBookingCard extends HTMLElement {
         on: { click: () => { this._voucherFilter = id; this._render(); } },
       }, label)));
     bar.appendChild(chips);
-    if (this._voucherFilter !== "fedelta" && this._voucherFilter !== "newsletter") {
+    if (!["fedelta", "newsletter", "abbonamenti"].includes(this._voucherFilter)) {
       const search = el("input", {
         class: "input voucher-list-search",
         type: "search",
@@ -11677,7 +11729,7 @@ class SpaBookingCard extends HTMLElement {
     });
     const unlock = pin.unlock;
     const editing = unlock || (this._voucherDraft && this._voucherDraft.editing_id);
-    const title = unlock ? "Accedi alla modifica" : editing ? "Autorizza la modifica" : "Firma il voucher";
+    const title = pin.sub ? "Firma l'abbonamento" : unlock ? "Accedi alla modifica" : editing ? "Autorizza la modifica" : "Firma il voucher";
     const sheet = el("div", { class: "detail-sheet voucher-pin-sheet", role: "dialog", "aria-label": title },
       el("div", { class: "section-head" },
         el("span", { class: "section-icon" }, el("ha-icon", { icon: editing ? "mdi:shield-key-outline" : "mdi:draw-pen" })),
@@ -11687,7 +11739,7 @@ class SpaBookingCard extends HTMLElement {
             ? `Serve il PIN di un amministratore per modificare il voucher ${unlock.code || ""}. Al salvataggio verrà chiesto di nuovo.`
             : editing
               ? "Serve il PIN di un amministratore: la modifica resta registrata con il suo nome."
-              : "Inserisci il tuo PIN di 4 cifre: il voucher resterà firmato con il tuo nome."))),
+              : `Inserisci il tuo PIN di 4 cifre: ${pin.sub ? "l'abbonamento" : "il voucher"} resterà firmato con il tuo nome.`))),
       el("div", { class: "pin-dots", "aria-label": `${pin.typed.length} cifre su 4` },
         [0, 1, 2, 3].map((i) => el("span", { class: i < pin.typed.length ? "on" : "" }))),
       pad,
@@ -11711,6 +11763,7 @@ class SpaBookingCard extends HTMLElement {
 
   async _submitVoucher(pinCode) {
     const pin = this._voucherPin;
+    if (pin.sub) { await this._subSubmit(pinCode); return; }
     if (pin.unlock) {
       pin.busy = true;
       this._render();
@@ -11945,6 +11998,275 @@ class SpaBookingCard extends HTMLElement {
       this._voucherSendButton(voucher, true),
       el("button", { class: "icon-btn", title: "Chiudi", on: { click: () => { this._voucherCreated = null; this._render(); } } },
         el("ha-icon", { icon: "mdi:close" })));
+  }
+
+  // ------------------------------------------------------------------
+  // 3.34.0: subscriptions («abbonamenti»)
+  _newSubDraft() {
+    return { couple: false, holders: [{ name: "", phone: "" }, { name: "", phone: "" }],
+      items: [{ treatment_id: "", total: 10 }], months: 12, expires_on: "", price: "", notes: "", send: true };
+  }
+
+  /** Remaining entries and state, as the server works them out. */
+  _subFigures(sub) {
+    const used = {};
+    (sub.uses || []).forEach((u) => { if (!u.undone_at) (u.treatment_ids || []).forEach((t) => { used[t] = (used[t] || 0) + 1; }); });
+    const items = (sub.items || []).map((item) => {
+      const t = this._lookup.treatment.get(item.treatment_id);
+      const done = Math.min(item.total, used[item.treatment_id] || 0);
+      return { ...item, name: t ? t.name : "Trattamento", used: done, left: Math.max(0, item.total - done) };
+    });
+    const left = items.reduce((sum, i) => sum + i.left, 0);
+    const expired = sub.expires_on && sub.expires_on < todayStr();
+    return { items, left, state: expired ? "scaduto" : left ? "attivo" : "esaurito" };
+  }
+
+  _subHolderOf(sub, client) {
+    if (!client) return false;
+    const digits = (v) => String(v || "").replace(/\D/g, "").replace(/^(00)?39/, "");
+    return (sub.holders || []).some((h) => (h.client_id && h.client_id === client.id)
+      || (h.phone && client.phone && digits(h.phone) && digits(h.phone) === digits(client.phone)));
+  }
+
+  /** The subscriptions that could pay this appointment. */
+  _subsFor(appointment, client) {
+    const day = String(appointment.start || "").slice(0, 10);
+    return (this._data.subscriptions || []).filter((sub) => {
+      if (!this._subHolderOf(sub, client) || (sub.expires_on && sub.expires_on < day)) return false;
+      const item = this._subFigures(sub).items.find((i) => i.treatment_id === appointment.treatment_id);
+      return item && item.left > 0;
+    });
+  }
+
+  _subForm() {
+    const draft = this._subDraft;
+    const box = el("div", { class: "cfg-box wizard sub-form" });
+    const redraw = () => this._render();
+    box.appendChild(el("div", { class: "wizard-head" }, el("h3", {}, "Nuovo abbonamento"),
+      el("button", { class: "icon-btn", title: "Chiudi senza salvare", on: { click: () => { this._subDraft = null; redraw(); } } },
+        el("ha-icon", { icon: "mdi:close" }))));
+    const kind = el("div", { class: "pay-methods" }, [[false, "Personale", "mdi:account"], [true, "Di coppia", "mdi:account-multiple"]]
+      .map(([couple, label, icon]) => el("button", { type: "button", class: `pay-m${draft.couple === couple ? " on" : ""}`,
+        on: { click: () => { draft.couple = couple; redraw(); } } }, el("ha-icon", { icon }), el("span", {}, label))));
+    box.appendChild(el("div", { class: "field" }, el("span", {}, "Tipo"), kind));
+    const holder = (index, label) => {
+      const h = draft.holders[index];
+      return el("div", { class: "row wrap" },
+        el("label", { class: "field grow" }, el("span", {}, `${label} · nome e cognome`),
+          el("input", { class: "input", value: h.name, on: { input: (e) => { h.name = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
+        el("label", { class: "field" }, el("span", {}, index === 0 ? "Telefono (WhatsApp)" : "Telefono (facoltativo)"),
+          el("input", { class: "input", type: "tel", value: h.phone, on: { input: (e) => { h.phone = e.target.value; }, keydown: (e) => e.stopPropagation() } })));
+    };
+    box.appendChild(holder(0, draft.couple ? "Prima persona" : "Titolare"));
+    if (draft.couple) box.appendChild(holder(1, "Seconda persona"));
+    box.appendChild(el("div", { class: "dim small" }, draft.couple
+      ? "Valido solo per queste due persone, insieme: ogni ingresso vale per tutte e due."
+      : "Personale, non cedibile a terzi: si usa solo per il titolare."));
+    const treatments = this._activeTreatments();
+    const rows = el("div", { class: "stack" });
+    draft.items.forEach((item, index) => {
+      rows.appendChild(el("div", { class: "row wrap sub-item" },
+        el("select", { class: "input grow", on: { change: (e) => { item.treatment_id = e.target.value; } } },
+          el("option", { value: "", selected: !item.treatment_id }, "Scegli il trattamento…"),
+          treatments.map((t) => el("option", { value: t.id, selected: item.treatment_id === t.id }, t.name))),
+        el("input", { class: "input sub-total", type: "number", min: 1, max: 999, value: item.total,
+          title: "Ingressi", on: { input: (e) => { item.total = e.target.value; }, keydown: (e) => e.stopPropagation() } }),
+        el("span", { class: "dim" }, "ingressi"),
+        draft.items.length > 1 ? el("button", { class: "icon-btn", title: "Togli", on: { click: () => { draft.items.splice(index, 1); redraw(); } } },
+          el("ha-icon", { icon: "mdi:close" })) : null));
+    });
+    box.appendChild(el("div", { class: "field" }, el("span", {}, draft.couple ? "Trattamenti (ogni ingresso è per la coppia)" : "Trattamenti"), rows,
+      el("button", { class: "btn small ghost", on: { click: () => { draft.items.push({ treatment_id: "", total: 5 }); redraw(); } } },
+        el("ha-icon", { icon: "mdi:plus" }), "Aggiungi un trattamento")));
+    const validity = el("div", { class: "pay-methods" }, [[12, "1 anno"], [24, "2 anni"], [0, "Fino al…"]]
+      .map(([months, label]) => el("button", { type: "button", class: `pay-m${(draft.months || 0) === months ? " on" : ""}`,
+        on: { click: () => { draft.months = months; redraw(); } } }, el("span", {}, label))));
+    box.appendChild(el("div", { class: "field" }, el("span", {}, "Validità"), validity,
+      draft.months ? null : el("input", { class: "input", type: "date", value: draft.expires_on, min: todayStr(),
+        on: { change: (e) => { draft.expires_on = e.target.value; } } })));
+    box.appendChild(el("div", { class: "row wrap" },
+      el("label", { class: "field" }, el("span", {}, "Prezzo pagato (€)"),
+        el("input", { class: "input", type: "text", inputmode: "decimal", value: draft.price, placeholder: "0,00",
+          on: { input: (e) => { draft.price = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
+      el("label", { class: "field grow" }, el("span", {}, "Note (solo per noi)"),
+        el("input", { class: "input", value: draft.notes, on: { input: (e) => { draft.notes = e.target.value; }, keydown: (e) => e.stopPropagation() } }))));
+    box.appendChild(el("label", { class: "nt-auto" },
+      el("input", { type: "checkbox", checked: draft.send !== false, on: { change: (e) => { draft.send = e.target.checked; } } }),
+      el("span", {}, "Invialo subito su WhatsApp al titolare")));
+    box.appendChild(el("div", { class: "wizard-nav" }, el("span"),
+      el("button", { class: "btn primary", disabled: this._busy, on: { click: () => this._subCreate() } },
+        el("ha-icon", { icon: "mdi:draw-pen" }), "Crea abbonamento")));
+    return box;
+  }
+
+  _subProblem(draft) {
+    const holders = draft.holders.slice(0, draft.couple ? 2 : 1);
+    if (!holders[0].name.trim()) return "Scrivi il nome del titolare.";
+    if (!holders[0].phone.trim()) return "Scrivi il telefono del titolare: l'abbonamento è personale.";
+    if (draft.couple && !holders[1].name.trim()) return "Scrivi il nome della seconda persona.";
+    if (!draft.items.length || draft.items.some((i) => !i.treatment_id)) return "Scegli il trattamento di ogni riga.";
+    if (draft.items.some((i) => !(parseInt(i.total, 10) > 0))) return "Indica quanti ingressi per ogni trattamento.";
+    if (!draft.months && !draft.expires_on) return "Scegli la scadenza.";
+    return "";
+  }
+
+  _subCreate() {
+    const problem = this._subProblem(this._subDraft);
+    if (problem) { this._message = { kind: "error", text: problem }; this._render(); return; }
+    this._voucherPin = { typed: "", error: "", busy: false, sub: true };
+    this._render();
+  }
+
+  async _subSubmit(pinCode) {
+    const draft = this._subDraft;
+    const pin = this._voucherPin;
+    pin.busy = true;
+    this._render();
+    const price = parseFloat(String(draft.price || "").replace(",", "."));
+    try {
+      const response = await this._service("create_subscription", {
+        couple: !!draft.couple,
+        holders: draft.holders.slice(0, draft.couple ? 2 : 1).map((h) => ({ name: h.name.trim(), phone: h.phone.trim() })),
+        items: draft.items.map((i) => ({ treatment_id: i.treatment_id, total: parseInt(i.total, 10) })),
+        months: draft.months || 12,
+        expires_on: draft.months ? "" : draft.expires_on,
+        ...(price >= 0 ? { price } : {}),
+        notes: draft.notes || "",
+        send: draft.send !== false,
+        pin: pinCode,
+      });
+      this._voucherPin = null;
+      this._subDraft = null;
+      await this._loadData();
+      const sub = response && response.subscription;
+      this._message = { kind: "ok", text: `Abbonamento ${sub ? sub.code : ""} creato${response && response.sent ? " e inviato su WhatsApp" : ""}.` };
+      this._render();
+    } catch (error) {
+      pin.busy = false;
+      pin.typed = "";
+      pin.error = this._friendlyError(error, "PIN non accettato.");
+      this._render();
+    }
+  }
+
+  _subListBox() {
+    const list = [...(this._data.subscriptions || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const box = el("div", { class: "voucher-list" });
+    if (!list.length) {
+      box.appendChild(el("div", { class: "empty" }, "Ancora nessun abbonamento. «Nuovo abbonamento» per venderne uno."));
+      return box;
+    }
+    list.forEach((sub) => box.appendChild(this._subRow(sub)));
+    return box;
+  }
+
+  _subRow(sub) {
+    const fig = this._subFigures(sub);
+    const isAdmin = this._userLevel() === "admin";
+    const days = this._daysTo(sub.expires_on);
+    const badge = fig.state === "scaduto" ? ["off", "Scaduto"] : fig.state === "esaurito" ? ["info", "Esaurito"]
+      : days !== null && days <= 30 ? ["warn", `Scade tra ${days} gg`] : ["ok", "Attivo"];
+    const tone = fig.state === "scaduto" ? "scaduto" : fig.state === "esaurito" ? "riscattato" : days !== null && days <= 30 ? "scadenza" : "attivo";
+    const ticket = el("div", { class: `ticket ${tone}` });
+    ticket.appendChild(el("div", { class: "ticket-stub" }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }),
+      el("span", { class: "ticket-value" }, sub.price != null ? euro(sub.price) : "")));
+    const main = el("div", { class: "ticket-main" },
+      el("div", { class: "ticket-top" }, el("span", { class: "ticket-code" }, sub.code),
+        el("span", { class: "pill info" }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), sub.couple ? "Abbonamento di coppia" : "Abbonamento"),
+        el("span", { class: `pill ${badge[0]}` }, badge[1])),
+      el("div", { class: "ticket-who" }, el("strong", {}, (sub.holders || []).map((h) => h.name).join(" e ") || "—"),
+        el("span", { class: "dim" }, " · personale, non cedibile")),
+      el("div", { class: "sub-items" }, fig.items.map((item) => el("div", { class: "sub-item-line" },
+        el("div", { class: "sub-item-head" }, el("span", {}, item.name),
+          el("span", { class: item.left ? "" : "dim" }, `${item.used} di ${item.total} usati · ${item.left ? `restano ${item.left}` : "finiti"}`)),
+        el("div", { class: "sub-bar" }, el("span", { style: `width:${Math.round((item.used / item.total) * 100)}%` }))))),
+      el("div", { class: "ticket-meta" },
+        el("span", {}, el("ha-icon", { icon: "mdi:calendar-clock" }), `${fig.state === "scaduto" ? "Scaduto il" : "Valido fino al"} ${this._dateIt(sub.expires_on)}`),
+        el("span", {}, el("ha-icon", { icon: "mdi:pencil" }), `Creato da ${sub.created_by_name || "—"}`),
+        sub.created_at ? el("span", {}, el("ha-icon", { icon: "mdi:clock-outline" }), this._dateIt(String(sub.created_at).slice(0, 10))) : null,
+        sub.notes ? el("span", {}, el("ha-icon", { icon: "mdi:note-text-outline" }), sub.notes) : null));
+    ticket.appendChild(main);
+    const actions = el("div", { class: "ticket-actions" });
+    if (fig.state === "attivo" && this._can("create_voucher")) {
+      actions.appendChild(el("button", { class: "btn small primary", disabled: this._busy, title: "Scala un ingresso adesso (cliente senza prenotazione)",
+        on: { click: () => { this._subUse = { id: sub.id, picked: fig.items.filter((i) => i.left).slice(0, 1).map((i) => i.treatment_id), notify: true }; this._render(); } } },
+        el("ha-icon", { icon: "mdi:ticket-confirmation-outline" }), el("span", { class: "label" }, "Usa un ingresso")));
+    }
+    if (this._can("create_voucher") && (sub.holders || []).some((h) => h.phone)) {
+      actions.appendChild(el("button", { class: "btn small wa", disabled: this._busy, title: "Invia su WhatsApp l'abbonamento con gli ingressi rimasti",
+        on: { click: () => this._call("send_subscription", { subscription_id: sub.id }) } },
+        el("ha-icon", { icon: "mdi:whatsapp" }), el("span", { class: "label" }, "Invia")));
+    }
+    const open = this._subHistory === sub.id;
+    actions.appendChild(el("button", { class: "btn small", on: { click: () => { this._subHistory = open ? null : sub.id; this._render(); } } },
+      el("ha-icon", { icon: "mdi:history" }), el("span", { class: "label" }, `Ingressi (${(sub.uses || []).filter((u) => !u.undone_at).length})`)));
+    if (isAdmin) {
+      actions.appendChild(el("button", { class: "btn small danger", disabled: this._busy, title: "Elimina l'abbonamento",
+        on: { click: () => { if (window.confirm(`Eliminare l'abbonamento ${sub.code}?`)) this._call("delete_subscription", { subscription_id: sub.id }); } } },
+        el("ha-icon", { icon: "mdi:delete-outline" })));
+    }
+    main.appendChild(actions);
+    if (open) {
+      const uses = [...(sub.uses || [])].reverse();
+      const reason = { entrata: "entrata", manuale: "a mano", assenza: "assente senza avviso" };
+      main.appendChild(el("div", { class: "send-panel" }, uses.length ? uses.map((u) => el("div", { class: `row wrap sub-use${u.undone_at ? " dim" : ""}` },
+        el("span", {}, `${this._dateIt(u.day)} · ${(u.treatment_ids || []).map((t) => (this._lookup.treatment.get(t) || {}).name || "trattamento").join(", ")}`),
+        el("span", { class: "dim" }, ` · ${reason[u.reason] || u.reason}${u.by ? ` · ${u.by}` : ""}${u.undone_at ? " · annullato" : ""}`),
+        !u.undone_at && this._can("create_voucher") ? el("button", { class: "btn small ghost", disabled: this._busy,
+          on: { click: () => this._call("subscription_undo", { subscription_id: sub.id, use_id: u.id }) } }, "Annulla ingresso") : null))
+        : el("div", { class: "dim" }, "Nessun ingresso usato.")));
+    }
+    if (this._subUse && this._subUse.id === sub.id) main.appendChild(this._subUsePanel(sub, fig));
+    return ticket;
+  }
+
+  _subUsePanel(sub, fig) {
+    const draft = this._subUse;
+    const panel = el("div", { class: "send-panel" }, el("strong", {}, "Quali ingressi usa oggi?"));
+    fig.items.filter((i) => i.left).forEach((item) => panel.appendChild(el("label", { class: "nt-auto" },
+      el("input", { type: "checkbox", checked: draft.picked.includes(item.treatment_id),
+        on: { change: (e) => { draft.picked = e.target.checked ? [...draft.picked, item.treatment_id] : draft.picked.filter((t) => t !== item.treatment_id); } } }),
+      el("span", {}, `${item.name} (restano ${item.left})`))));
+    panel.appendChild(el("label", { class: "nt-auto" },
+      el("input", { type: "checkbox", checked: draft.notify, on: { change: (e) => { draft.notify = e.target.checked; } } }),
+      el("span", {}, "Avvisa il cliente su WhatsApp di quanti ne restano")));
+    panel.appendChild(el("div", { class: "row" },
+      el("button", { class: "btn primary", disabled: this._busy, on: { click: async () => {
+        if (!draft.picked.length) { this._message = { kind: "error", text: "Scegli almeno un trattamento." }; this._render(); return; }
+        this._subUse = null;
+        await this._call("subscription_use", { subscription_id: sub.id, treatment_ids: draft.picked, notify: draft.notify });
+      } } }, el("ha-icon", { icon: "mdi:check" }), "Scala"),
+      el("button", { class: "btn", on: { click: () => { this._subUse = null; this._render(); } } }, "Annulla")));
+    return panel;
+  }
+
+  /** The appointment's «Abbonamento» line (3.34.0). */
+  _subDetailLine(appointment, client, cancelled) {
+    if (cancelled || !this._can("create_voucher")) return null;
+    const linked = appointment.subscription_id
+      ? (this._data.subscriptions || []).find((s) => s.id === appointment.subscription_id) : null;
+    if (linked) {
+      const fig = this._subFigures(linked);
+      const item = fig.items.find((i) => i.treatment_id === appointment.treatment_id);
+      const used = (linked.uses || []).find((u) => !u.undone_at && (u.appointment_ids || []).includes(appointment.id));
+      const past = String(appointment.start || "").slice(0, 10) <= todayStr();
+      return this._detailLine("Abbonamento", el("span", { class: "wa-send-cell" },
+        el("span", { class: "detail-value ok" }, `${linked.code}${item ? ` · restano ${item.left} su ${item.total}` : ""}${used ? (used.reason === "assenza" ? " · scalato (assente)" : " · ingresso scalato") : ""}`),
+        !used && past && !appointment.checked_in && appointment.status === "confirmed"
+          ? el("button", { class: "btn small", disabled: this._busy, title: "Non è venuto e non ha disdetto: l'ingresso viene scalato",
+            on: { click: (e) => { e.stopPropagation(); if (window.confirm("Il cliente non è venuto e non ha avvisato: scalare l'ingresso?")) this._call("subscription_absent", { appointment_id: appointment.id }); } } },
+          el("ha-icon", { icon: "mdi:account-cancel-outline" }), "Assente senza avviso") : null,
+        !used ? el("button", { class: "btn small ghost", disabled: this._busy, title: "Non pagare con l'abbonamento",
+          on: { click: (e) => { e.stopPropagation(); this._call("link_subscription", { appointment_id: appointment.id, subscription_id: "" }); } } }, "Togli") : null));
+    }
+    const subs = this._subsFor(appointment, client);
+    if (!subs.length) return null;
+    return this._detailLine("Abbonamento", el("span", { class: "wa-send-cell" }, subs.map((sub) => {
+      const item = this._subFigures(sub).items.find((i) => i.treatment_id === appointment.treatment_id);
+      return el("button", { class: "btn small primary", disabled: this._busy, title: "Paga con l'abbonamento: l'ingresso si scala all'entrata",
+        on: { click: (e) => { e.stopPropagation(); this._call("link_subscription", { appointment_id: appointment.id, subscription_id: sub.id }); } } },
+      el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), `Usa ${sub.code} (restano ${item ? item.left : 0})`);
+    })));
   }
 
   _voucherListBox(canManage) {
@@ -27149,6 +27471,12 @@ class SpaBookingCard extends HTMLElement {
       .ticket-meta span { display: inline-flex; align-items: center; gap: 4px; }
       .ticket-meta ha-icon { --mdc-icon-size: 14px; }
       .ticket-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+      .sub-items { display: flex; flex-direction: column; gap: 6px; }
+      .sub-item-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+      .sub-bar { height: 6px; border-radius: 3px; background: var(--sb-soft); overflow: hidden; }
+      .sub-bar span { display: block; height: 100%; background: var(--sb-accent, var(--primary-color)); }
+      .sub-total { width: 76px; }
+      .sub-use { font-size: 13px; align-items: center; }
       .send-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--sb-soft); }
       .created-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--sb-radius);
                      background: var(--sb-ok-bg); color: var(--primary-text-color); flex-wrap: wrap; }

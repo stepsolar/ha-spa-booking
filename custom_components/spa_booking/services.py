@@ -136,6 +136,15 @@ SERVICE_EXTEND_VOUCHER = "extend_voucher"
 SERVICE_DELETE_VOUCHER = "delete_voucher"
 SERVICE_REDEEM_PROMO_VOUCHER = "redeem_promo_voucher"
 SERVICE_UNREDEEM_PROMO_VOUCHER = "unredeem_promo_voucher"
+# 3.34.0: the subscriptions («abbonamenti»).
+SERVICE_CREATE_SUBSCRIPTION = "create_subscription"
+SERVICE_UPDATE_SUBSCRIPTION = "update_subscription"
+SERVICE_DELETE_SUBSCRIPTION = "delete_subscription"
+SERVICE_SUBSCRIPTION_USE = "subscription_use"
+SERVICE_SUBSCRIPTION_UNDO = "subscription_undo"
+SERVICE_LINK_SUBSCRIPTION = "link_subscription"
+SERVICE_SUBSCRIPTION_ABSENT = "subscription_absent"
+SERVICE_SEND_SUBSCRIPTION = "send_subscription"
 SERVICE_SEND_PROMO_VOUCHER = "send_promo_voucher"
 SERVICE_DELETE_PROMO_VOUCHER = "delete_promo_voucher"
 SERVICE_LOYALTY_REWARD = "loyalty_reward"
@@ -282,6 +291,14 @@ ALL_SERVICES = (
     SERVICE_DELETE_VOUCHER,
     SERVICE_REDEEM_PROMO_VOUCHER,
     SERVICE_UNREDEEM_PROMO_VOUCHER,
+    SERVICE_CREATE_SUBSCRIPTION,
+    SERVICE_UPDATE_SUBSCRIPTION,
+    SERVICE_DELETE_SUBSCRIPTION,
+    SERVICE_SUBSCRIPTION_USE,
+    SERVICE_SUBSCRIPTION_UNDO,
+    SERVICE_LINK_SUBSCRIPTION,
+    SERVICE_SUBSCRIPTION_ABSENT,
+    SERVICE_SEND_SUBSCRIPTION,
     SERVICE_SEND_PROMO_VOUCHER,
     SERVICE_DELETE_PROMO_VOUCHER,
     SERVICE_LOYALTY_REWARD,
@@ -985,6 +1002,11 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("deposit_iban"): vol.Any(cv.string, None),
         vol.Optional("deposit_message"): vol.Any(cv.string, None),
         vol.Optional("bank_details_message"): vol.Any(cv.string, None),
+        vol.Optional("subscription_sold_message"): vol.Any(cv.string, None),
+        vol.Optional("subscription_use_message"): vol.Any(cv.string, None),
+        vol.Optional("subscription_expiry_message"): vol.Any(cv.string, None),
+        vol.Optional("subscription_expiry_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=180)),
+        vol.Optional("subscription_notify"): cv.boolean,
         vol.Optional("deposit_bic"): vol.Any(cv.string, None),
         vol.Optional("deposit_test_phone"): vol.Any(cv.string, None),
         # Guest-facing summary headline (hotel name after the title).
@@ -1591,6 +1613,47 @@ SEND_GUEST_SUMMARY_SCHEMA = vol.Schema(
     },
     extra=vol.PREVENT_EXTRA,
 )
+
+_HOLDER = vol.Schema({vol.Required("name"): vol.All(cv.string, vol.Length(max=80)),
+                      vol.Optional("phone", default=""): vol.Any(None, vol.All(cv.string, vol.Length(max=40)))},
+                     extra=vol.REMOVE_EXTRA)
+_SUB_ITEM = vol.Schema({vol.Required("treatment_id"): cv.string,
+                        vol.Required("total"): vol.All(vol.Coerce(int), vol.Range(min=1, max=999))},
+                       extra=vol.REMOVE_EXTRA)
+CREATE_SUBSCRIPTION_SCHEMA = vol.Schema({
+    vol.Required("holders"): vol.All([_HOLDER], vol.Length(min=1, max=2)),
+    vol.Required("items"): vol.All([_SUB_ITEM], vol.Length(min=1, max=20)),
+    vol.Optional("couple", default=False): cv.boolean,
+    vol.Optional("months", default=12): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+    vol.Optional("expires_on", default=""): vol.Any(None, cv.string),
+    vol.Optional("price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+    vol.Optional("notes", default=""): vol.Any(None, vol.All(cv.string, vol.Length(max=500))),
+    vol.Optional("send", default=True): cv.boolean,
+    vol.Optional("pin"): cv.string,
+    vol.Optional("created_by", default=""): cv.string,
+}, extra=vol.PREVENT_EXTRA)
+UPDATE_SUBSCRIPTION_SCHEMA = vol.Schema({
+    vol.Required("subscription_id"): cv.string,
+    vol.Optional("holders"): vol.All([_HOLDER], vol.Length(min=1, max=2)),
+    vol.Optional("items"): vol.All([_SUB_ITEM], vol.Length(min=1, max=20)),
+    vol.Optional("expires_on"): cv.string,
+    vol.Optional("notes"): vol.Any(None, vol.All(cv.string, vol.Length(max=500))),
+    vol.Optional("price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000))),
+}, extra=vol.PREVENT_EXTRA)
+SUBSCRIPTION_ID_SCHEMA = vol.Schema({vol.Required("subscription_id"): cv.string}, extra=vol.PREVENT_EXTRA)
+SUBSCRIPTION_USE_SCHEMA = vol.Schema({
+    vol.Required("subscription_id"): cv.string,
+    vol.Required("treatment_ids"): vol.All([cv.string], vol.Length(min=1, max=20)),
+    vol.Optional("notify", default=True): cv.boolean,
+}, extra=vol.PREVENT_EXTRA)
+SUBSCRIPTION_UNDO_SCHEMA = vol.Schema({
+    vol.Required("subscription_id"): cv.string, vol.Required("use_id"): cv.string,
+}, extra=vol.PREVENT_EXTRA)
+LINK_SUBSCRIPTION_SCHEMA = vol.Schema({
+    vol.Required(ATTR_APPOINTMENT_ID): cv.string,
+    vol.Optional("subscription_id", default=""): vol.Any(None, cv.string),
+}, extra=vol.PREVENT_EXTRA)
+SUBSCRIPTION_ABSENT_SCHEMA = vol.Schema({vol.Required(ATTR_APPOINTMENT_ID): cv.string}, extra=vol.PREVENT_EXTRA)
 
 #: 3.33.0: the bank details from any appointment (the balance by default).
 SEND_BANK_DETAILS_SCHEMA = vol.Schema(
@@ -2462,6 +2525,60 @@ async def _async_send_guest_summary(call: ServiceCall) -> ServiceResponse:
         only=bool(call.data.get("only")),
         kind=str(call.data.get("kind") or ""),
     )
+
+
+async def _async_create_subscription(call: ServiceCall) -> ServiceResponse:
+    """Sell a subscription, signed with the PIN like a voucher (3.34.0)."""
+    data = call.data
+    coordinator = _coordinator(call)
+    acting = _ACTING.get()
+    human = acting is not None and not acting.system
+    if data.get("pin"):
+        user_id, name = await _pin_signer(call, coordinator, data["pin"])
+    elif human:
+        raise ValidationError("Inserisci il tuo PIN per firmare l'abbonamento")
+    else:
+        user_id = call.context.user_id if call.context else None
+        name = data.get("created_by", "")
+    return await coordinator.async_create_subscription(
+        data["holders"], data["items"], couple=data["couple"], months=data["months"],
+        expires_on=data.get("expires_on") or "", price=data.get("price"), notes=data.get("notes") or "",
+        user_id=user_id, created_by_name=name, send=data["send"])
+
+
+async def _async_update_subscription(call: ServiceCall) -> ServiceResponse:
+    data = call.data
+    return await _coordinator(call).async_update_subscription(
+        data["subscription_id"], holders=data.get("holders"), expires_on=data.get("expires_on"),
+        notes=data.get("notes"), price=data.get("price"), items=data.get("items"), edited_by=_acting_name())
+
+
+async def _async_delete_subscription(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_delete_subscription(call.data["subscription_id"])
+
+
+async def _async_subscription_use(call: ServiceCall) -> ServiceResponse:
+    data = call.data
+    return await _coordinator(call).async_subscription_use(
+        data["subscription_id"], data["treatment_ids"], by=_acting_name(), reason="manuale", notify=data["notify"])
+
+
+async def _async_subscription_undo(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_subscription_undo(
+        call.data["subscription_id"], call.data["use_id"], by=_acting_name())
+
+
+async def _async_link_subscription(call: ServiceCall) -> ServiceResponse:
+    return {"appointment": await _coordinator(call).async_link_subscription(
+        call.data[ATTR_APPOINTMENT_ID], str(call.data.get("subscription_id") or ""))}
+
+
+async def _async_subscription_absent(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_subscription_absent(call.data[ATTR_APPOINTMENT_ID], by=_acting_name())
+
+
+async def _async_send_subscription(call: ServiceCall) -> ServiceResponse:
+    return {"sent": await _coordinator(call).async_send_subscription(call.data["subscription_id"])}
 
 
 async def _async_send_bank_details(call: ServiceCall) -> ServiceResponse:
@@ -3818,6 +3935,14 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
         SEND_GUEST_SUMMARY_SCHEMA,
         SupportsResponse.ONLY,
     ),
+    SERVICE_CREATE_SUBSCRIPTION: (_async_create_subscription, CREATE_SUBSCRIPTION_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_UPDATE_SUBSCRIPTION: (_async_update_subscription, UPDATE_SUBSCRIPTION_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_DELETE_SUBSCRIPTION: (_async_delete_subscription, SUBSCRIPTION_ID_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SUBSCRIPTION_USE: (_async_subscription_use, SUBSCRIPTION_USE_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SUBSCRIPTION_UNDO: (_async_subscription_undo, SUBSCRIPTION_UNDO_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_LINK_SUBSCRIPTION: (_async_link_subscription, LINK_SUBSCRIPTION_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SUBSCRIPTION_ABSENT: (_async_subscription_absent, SUBSCRIPTION_ABSENT_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SEND_SUBSCRIPTION: (_async_send_subscription, SUBSCRIPTION_ID_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SEND_BANK_DETAILS: (
         _async_send_bank_details,
         SEND_BANK_DETAILS_SCHEMA,
@@ -4085,6 +4210,16 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_SEND_DEPOSIT_REQUEST: "operator",
     # 3.33.0: the reception only, not the masseuses.
     SERVICE_SEND_BANK_DETAILS: "operator",
+    # 3.34.0: the reception sells and uses subscriptions; administrators
+    # change or delete them.
+    SERVICE_CREATE_SUBSCRIPTION: "operator",
+    SERVICE_UPDATE_SUBSCRIPTION: "admin",
+    SERVICE_DELETE_SUBSCRIPTION: "admin",
+    SERVICE_SUBSCRIPTION_USE: "operator",
+    SERVICE_SUBSCRIPTION_UNDO: "operator",
+    SERVICE_LINK_SUBSCRIPTION: "operator",
+    SERVICE_SUBSCRIPTION_ABSENT: "operator",
+    SERVICE_SEND_SUBSCRIPTION: "operator",
     SERVICE_SEND_REVIEW_REQUESTS: "operator",
     SERVICE_SEND_REMINDERS: "operator",
     SERVICE_SEND_EXTERNAL_MESSAGE: "operator",

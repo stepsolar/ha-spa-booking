@@ -19,6 +19,11 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    DEFAULT_SUBSCRIPTION_EXPIRY_DAYS,
+    DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE,
+    DEFAULT_SUBSCRIPTION_SOLD_MESSAGE,
+    DEFAULT_SUBSCRIPTION_USE_MESSAGE,
+    KEY_SUBSCRIPTIONS,
     DEFAULT_BANK_DETAILS_MESSAGE,
     DEFAULT_QUIET_HOURS_END,
     DEFAULT_QUIET_HOURS_START,
@@ -993,6 +998,15 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         # transfers from abroad (empty: its line is left out).
         "bank_details_message": str(raw.get("bank_details_message") or "").strip() or DEFAULT_BANK_DETAILS_MESSAGE,
         "deposit_bic": str(raw.get("deposit_bic") or "").strip(),
+        # 3.34.0: the subscriptions' messages.
+        "subscription_sold_message": str(raw.get("subscription_sold_message") or "").strip()
+        or DEFAULT_SUBSCRIPTION_SOLD_MESSAGE,
+        "subscription_use_message": str(raw.get("subscription_use_message") or "").strip()
+        or DEFAULT_SUBSCRIPTION_USE_MESSAGE,
+        "subscription_expiry_message": str(raw.get("subscription_expiry_message") or "").strip()
+        or DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE,
+        "subscription_expiry_days": _bounded_int(raw.get("subscription_expiry_days"), DEFAULT_SUBSCRIPTION_EXPIRY_DAYS, 0, 180),
+        "subscription_notify": raw.get("subscription_notify") is not False,
         # The headline shown after the title of the guest-facing appointment
         # summary. Editable from the notifications tab.
         "guest_header": str(
@@ -2033,6 +2047,10 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         "bank_details_sent_at": str(raw.get("bank_details_sent_at") or ""),
         "bank_details_amount": _bank_amount(raw.get("bank_details_amount")),
         "bank_details_kind": str(raw.get("bank_details_kind") or ""),
+        # 3.34.0: the subscription paying this appointment, and the price it
+        # had before (given back when the subscription is taken off).
+        "subscription_id": str(raw.get("subscription_id") or ""),
+        "subscription_price_before": _norm_price_opt(raw.get("subscription_price_before")),
         # The review request is sent once, a few hours after the appointment is
         # over. One flag per appointment: a guest with two treatments the same
         # day is asked once, not twice.
@@ -2325,6 +2343,7 @@ def _normalise(raw: dict[str, Any]) -> dict[str, Any]:
             _norm_promo_voucher(v) for v in raw.get(KEY_PROMO_VOUCHERS) or []
         ],
         KEY_REQUESTS: [_norm_request(r) for r in raw.get(KEY_REQUESTS) or []],
+        KEY_SUBSCRIPTIONS: [_norm_subscription(r) for r in raw.get(KEY_SUBSCRIPTIONS) or [] if isinstance(r, dict)],
         KEY_PARTNERS: [_norm_partner(p) for p in raw.get(KEY_PARTNERS) or []],
         KEY_SITE_CONTACTS: [norm_contact(c) for c in raw.get(KEY_SITE_CONTACTS) or [] if isinstance(c, dict)],
         KEY_SETTINGS: _norm_settings(raw.get(KEY_SETTINGS) or {}),
@@ -2394,6 +2413,7 @@ def default_data(operator_names: list[str] | None = None) -> dict[str, Any]:
         # (KeyError) until the first restart normalised the stored file.
         KEY_VOUCHERS: [],
         KEY_PROMO_VOUCHERS: [],
+        KEY_SUBSCRIPTIONS: [],
         KEY_PARTNERS: [],
         KEY_SITE_CONTACTS: [],
         KEY_SETTINGS: default_settings(),
@@ -2637,3 +2657,73 @@ def _bank_amount(value: Any) -> float:
         return round(max(0.0, float(value or 0)), 2)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _bounded_int(value: Any, default: int, low: int, high: int) -> int:
+    """An int within [low, high], ``default`` when unreadable (3.34.0)."""
+    try:
+        number = int(value if value not in (None, "") else default)
+    except (TypeError, ValueError):
+        number = default
+    return max(low, min(high, number))
+
+
+def _norm_subscription(raw: dict[str, Any]) -> dict[str, Any]:
+    """A subscription (3.34.0): who holds it, what it covers and every use.
+
+    ``items`` are the treatments with how many entries each; the entries used
+    are counted from ``uses`` (an undone use does not count). A couple's
+    subscription has two holders and each entry is for both of them.
+    """
+    holders = []
+    for holder in raw.get("holders") or []:
+        if not isinstance(holder, dict):
+            continue
+        name = str(holder.get("name") or "").strip()[:80]
+        if not name:
+            continue
+        holders.append({"name": name, "phone": str(holder.get("phone") or "").strip()[:40],
+                        "client_id": str(holder.get("client_id") or "")})
+    items = []
+    seen: set[str] = set()
+    for item in raw.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        treatment_id = str(item.get("treatment_id") or "")
+        if not treatment_id or treatment_id in seen:
+            continue
+        seen.add(treatment_id)
+        items.append({"treatment_id": treatment_id, "total": _bounded_int(item.get("total"), 1, 1, 999)})
+    uses = []
+    for use in raw.get("uses") or []:
+        if not isinstance(use, dict) or not use.get("id"):
+            continue
+        uses.append({
+            "id": str(use["id"]),
+            "at": str(use.get("at") or ""),
+            "day": _norm_date(use.get("day")) or str(use.get("at") or "")[:10],
+            "treatment_ids": [str(t) for t in use.get("treatment_ids") or [] if t],
+            "appointment_ids": [str(a) for a in use.get("appointment_ids") or [] if a],
+            "reason": str(use.get("reason") or "manuale"),
+            "by": str(use.get("by") or "")[:80],
+            "undone_at": str(use.get("undone_at") or ""),
+            "undone_by": str(use.get("undone_by") or "")[:80],
+        })
+    return {
+        "id": str(raw.get("id") or ""),
+        "code": str(raw.get("code") or "").upper(),
+        "couple": bool(raw.get("couple")),
+        "holders": holders[:2],
+        "items": items,
+        "price": _norm_price_opt(raw.get("price")),
+        "valid_from": _norm_date(raw.get("valid_from")),
+        "expires_on": _norm_date(raw.get("expires_on")),
+        "created_at": str(raw.get("created_at") or ""),
+        "created_by": str(raw.get("created_by") or ""),
+        "created_by_name": str(raw.get("created_by_name") or ""),
+        "notes": str(raw.get("notes") or "").strip()[:500],
+        "uses": uses[-500:],
+        "sold_sent_at": str(raw.get("sold_sent_at") or ""),
+        "expiry_reminded_at": str(raw.get("expiry_reminded_at") or ""),
+        "edits": [e for e in raw.get("edits") or [] if isinstance(e, dict)][-20:],
+    }

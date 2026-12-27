@@ -65,6 +65,49 @@ VOUCHER_VALID_MONTHS: Final = 6
 #: from the sold gift vouchers, because they carry a percentage discount on a
 #: spend range instead of named treatments.
 KEY_PROMO_VOUCHERS: Final = "promo_vouchers"
+#: 3.34.0: the subscriptions («abbonamenti»): personal, N entries per treatment.
+KEY_SUBSCRIPTIONS: Final = "subscriptions"
+SUBSCRIPTION_CODE_PREFIX: Final = "ABB-"
+#: Days before the expiry of a subscription with entries left for its reminder.
+DEFAULT_SUBSCRIPTION_EXPIRY_DAYS: Final = 30
+DEFAULT_SUBSCRIPTION_SOLD_MESSAGE: Final = "\n".join(
+    [
+        "Ciao {nome}, ecco il tuo abbonamento {codice} 🌿",
+        "",
+        "{riepilogo}",
+        "👤 {titolari}",
+        "📅 Valido dal {dal} al {scadenza}",
+        "",
+        "L'abbonamento è personale e non cedibile a terzi.",
+        "Per prenotare rispondi pure a questo messaggio. Se non puoi venire"
+        " avvisaci per tempo: un appuntamento non disdetto conta come"
+        " ingresso usato.",
+        "",
+        "Lo Staff · Il Marchese Hotel & Spa",
+    ]
+)
+DEFAULT_SUBSCRIPTION_USE_MESSAGE: Final = "\n".join(
+    [
+        "Ciao {nome}, oggi è stato usato {usati} del tuo abbonamento {codice} 🌿",
+        "",
+        "{riepilogo}",
+        "📅 Valido fino al {scadenza}",
+        "{nota}",
+        "",
+        "Lo Staff · Il Marchese Hotel & Spa",
+    ]
+)
+DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE: Final = "\n".join(
+    [
+        "Ciao {nome}, il tuo abbonamento {codice} scade il {scadenza} e hai"
+        " ancora:",
+        "",
+        "{riepilogo}",
+        "",
+        "Rispondi a questo messaggio per prenotare 🌿",
+        "Lo Staff · Il Marchese Hotel & Spa",
+    ]
+)
 #: The partners who promote the spa (2.4.0), kept apart from the clients.
 KEY_PARTNERS: Final = "partners"
 #: The people of the website (3.3.0): newsletter, shop buyers, web bookings.
