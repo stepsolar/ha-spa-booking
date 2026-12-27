@@ -660,6 +660,64 @@ fedeltà** nascono all'uscita, a mano dalla scheda cliente o come premio punti.
 
 ---
 
+### Abbonamenti (3.34)
+
+Un abbonamento è un voucher **personale, non cedibile a terzi**, con un numero
+di ingressi per uno o più trattamenti: per esempio 10 ingressi Spa, oppure 10
+ingressi Spa e 5 massaggi. Lo vende la reception da Voucher › **Nuovo
+abbonamento**:
+
+- **Tipo**: *Personale* (un titolare) o *Di coppia*. Per la coppia si scrivono
+  tutti e due i nomi, e ogni ingresso vale per tutte e due le persone.
+- **Titolare**: nome e telefono (WhatsApp). Il telefono è obbligatorio, perché
+  è quello che riconosce il titolare quando prenota.
+- **Trattamenti**: uno per riga, con il numero di ingressi
+  (*Aggiungi un trattamento* per gli altri).
+- **Validità**: 1 anno, 2 anni o fino a una data. Poi il **prezzo pagato** e le
+  note.
+- **Crea abbonamento** chiede il PIN, come i voucher. Se la casella è spuntata,
+  il titolare lo riceve subito su WhatsApp. Il messaggio dice che è personale e
+  che un appuntamento non disdetto conta come ingresso usato.
+
+![Nuovo abbonamento](anteprime/180-nuovo-abbonamento.png)
+
+Nel filtro **Abbonamenti** ogni abbonamento mostra la barra degli ingressi di
+ogni trattamento («3 di 10 usati · restano 7») e la scadenza. Sotto ci sono i
+pulsanti:
+
+- **Usa un ingresso**: per chi arriva senza prenotazione. Scegli i
+  trattamenti di oggi e, se vuoi, avvisi il cliente.
+- **Invia**: rimanda l'abbonamento su WhatsApp con gli ingressi rimasti.
+- **Ingressi**: lo storico, con data, motivo (entrata, a mano, assente senza
+  avviso) e chi l'ha registrato. *Annulla ingresso* restituisce un ingresso
+  scalato per sbaglio.
+- **Elimina**: solo per gli amministratori.
+
+![Abbonamenti](anteprime/179-abbonamenti.png)
+
+**Prenotare con l'abbonamento.** Nel dettaglio di un appuntamento del titolare,
+per un trattamento compreso nell'abbonamento, la riga **Abbonamento** mostra
+*Usa ABB-…*. Premendolo, l'appuntamento risulta pagato dall'abbonamento: il
+prezzo del trattamento va a zero, e gli accessori restano da pagare. In una
+prenotazione di coppia vale per tutte e due le persone. Se il cliente non è un
+titolare, l'abbonamento non si può usare.
+
+- L'ingresso si scala a **Registra entrata**, e il titolare riceve su WhatsApp
+  quanti ne restano. Se annulli l'entrata, l'ingresso torna. Per una coppia si
+  scala un ingresso solo, anche se entrano tutte e due.
+- Un appuntamento **annullato** (il cliente ha avvisato) non consuma niente.
+- Se il cliente **non viene e non ha avvisato**, dal giorno
+  dell'appuntamento compare **Assente senza avviso**: l'ingresso viene scalato
+  e il cliente riceve il messaggio.
+- **Togli** riporta l'appuntamento al suo prezzo.
+
+Messaggi, in Configurazione › Notifiche › **Abbonamenti**:
+
+- *Abbonamento venduto*;
+- *Ingresso usato*: avvisa anche quando resta l'ultimo ingresso o sono finiti;
+- *Abbonamento in scadenza*: una volta, per default 30 giorni prima, se restano
+  ingressi.
+
 ## 11. WhatsApp e Telegram
 
 La scheda **WhatsApp** mostra tutto quello che passa da Spa Booking: i

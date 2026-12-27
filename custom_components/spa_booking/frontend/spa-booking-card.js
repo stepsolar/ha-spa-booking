@@ -162,7 +162,7 @@ const NOTIFY_MESSAGES = [
   },
   {
     // 3.34.0: the subscriptions' messages.
-    id: "subscription_sold", group: "Abbonamenti", icon: "mdi:card-account-details-star-outline",
+    id: "subscription_sold", group: "Abbonamenti", icon: "mdi:card-account-details-outline",
     title: "Abbonamento venduto", key: "subscription_sold_message",
     when: () => "Alla creazione (o con «Invia»)", auto: () => true,
     description: "Il titolare riceve l'abbonamento: trattamenti e ingressi, scadenza, personale e non cedibile.",
@@ -182,7 +182,7 @@ const NOTIFY_MESSAGES = [
     ],
   },
   {
-    id: "subscription_expiry", group: "Abbonamenti", icon: "mdi:calendar-alert",
+    id: "subscription_expiry", group: "Abbonamenti", icon: "mdi:calendar-clock",
     title: "Abbonamento in scadenza", key: "subscription_expiry_message",
     when: (draft) => `${draft.subscription_expiry_days ?? 30} giorni prima, se restano ingressi`, auto: (draft) => Number(draft.subscription_expiry_days ?? 30) > 0,
     description: "Una volta sola, se l'abbonamento sta per scadere e ha ancora ingressi.",
@@ -11283,7 +11283,7 @@ class SpaBookingCard extends HTMLElement {
     const draft = this._voucherDraft;
     wrap.appendChild(this._sectionHead("mdi:ticket-percent-outline", "Voucher",
       "Voucher regalo con i loro trattamenti, e voucher fedeltà inviati ai clienti.",
-      canCreate && !draft
+      el("span", { class: "sub-head-actions" }, canCreate && !draft
         ? el("button", {
           class: "btn primary",
           disabled: this._busy,
@@ -11296,8 +11296,8 @@ class SpaBookingCard extends HTMLElement {
           class: "btn",
           disabled: this._busy,
           on: { click: () => { this._subDraft = this._newSubDraft(); this._voucherFilter = "abbonamenti"; this._render(); } },
-        }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), "Nuovo abbonamento")
-        : null));
+        }, el("ha-icon", { icon: "mdi:card-account-details-outline" }), "Nuovo abbonamento")
+        : null)));
     // The box is null while the new voucher is not loaded yet, or once it
     // has been deleted: appending null broke the whole card (2.3.5).
     if (this._voucherCreated) {
@@ -12045,13 +12045,13 @@ class SpaBookingCard extends HTMLElement {
     box.appendChild(el("div", { class: "wizard-head" }, el("h3", {}, "Nuovo abbonamento"),
       el("button", { class: "icon-btn", title: "Chiudi senza salvare", on: { click: () => { this._subDraft = null; redraw(); } } },
         el("ha-icon", { icon: "mdi:close" }))));
-    const kind = el("div", { class: "pay-methods" }, [[false, "Personale", "mdi:account"], [true, "Di coppia", "mdi:account-multiple"]]
+    const kind = el("div", { class: "pay-methods" }, [[false, "Personale", "mdi:account"], [true, "Di coppia", "mdi:account-multiple-outline"]]
       .map(([couple, label, icon]) => el("button", { type: "button", class: `pay-m${draft.couple === couple ? " on" : ""}`,
         on: { click: () => { draft.couple = couple; redraw(); } } }, el("ha-icon", { icon }), el("span", {}, label))));
     box.appendChild(el("div", { class: "field" }, el("span", {}, "Tipo"), kind));
     const holder = (index, label) => {
       const h = draft.holders[index];
-      return el("div", { class: "row wrap" },
+      return el("div", { class: "sub-row" },
         el("label", { class: "field grow" }, el("span", {}, `${label} · nome e cognome`),
           el("input", { class: "input", value: h.name, on: { input: (e) => { h.name = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
         el("label", { class: "field" }, el("span", {}, index === 0 ? "Telefono (WhatsApp)" : "Telefono (facoltativo)"),
@@ -12065,7 +12065,7 @@ class SpaBookingCard extends HTMLElement {
     const treatments = this._activeTreatments();
     const rows = el("div", { class: "stack" });
     draft.items.forEach((item, index) => {
-      rows.appendChild(el("div", { class: "row wrap sub-item" },
+      rows.appendChild(el("div", { class: "sub-row sub-item" },
         el("select", { class: "input grow", on: { change: (e) => { item.treatment_id = e.target.value; } } },
           el("option", { value: "", selected: !item.treatment_id }, "Scegli il trattamento…"),
           treatments.map((t) => el("option", { value: t.id, selected: item.treatment_id === t.id }, t.name))),
@@ -12084,7 +12084,7 @@ class SpaBookingCard extends HTMLElement {
     box.appendChild(el("div", { class: "field" }, el("span", {}, "Validità"), validity,
       draft.months ? null : el("input", { class: "input", type: "date", value: draft.expires_on, min: todayStr(),
         on: { change: (e) => { draft.expires_on = e.target.value; } } })));
-    box.appendChild(el("div", { class: "row wrap" },
+    box.appendChild(el("div", { class: "sub-row" },
       el("label", { class: "field" }, el("span", {}, "Prezzo pagato (€)"),
         el("input", { class: "input", type: "text", inputmode: "decimal", value: draft.price, placeholder: "0,00",
           on: { input: (e) => { draft.price = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
@@ -12168,11 +12168,11 @@ class SpaBookingCard extends HTMLElement {
       : days !== null && days <= 30 ? ["warn", `Scade tra ${days} gg`] : ["ok", "Attivo"];
     const tone = fig.state === "scaduto" ? "scaduto" : fig.state === "esaurito" ? "riscattato" : days !== null && days <= 30 ? "scadenza" : "attivo";
     const ticket = el("div", { class: `ticket ${tone}` });
-    ticket.appendChild(el("div", { class: "ticket-stub" }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }),
+    ticket.appendChild(el("div", { class: "ticket-stub" }, el("ha-icon", { icon: "mdi:card-account-details-outline" }),
       el("span", { class: "ticket-value" }, sub.price != null ? euro(sub.price) : "")));
     const main = el("div", { class: "ticket-main" },
       el("div", { class: "ticket-top" }, el("span", { class: "ticket-code" }, sub.code),
-        el("span", { class: "pill info" }, el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), sub.couple ? "Abbonamento di coppia" : "Abbonamento"),
+        el("span", { class: "pill info" }, el("ha-icon", { icon: "mdi:card-account-details-outline" }), sub.couple ? "Abbonamento di coppia" : "Abbonamento"),
         el("span", { class: `pill ${badge[0]}` }, badge[1])),
       el("div", { class: "ticket-who" }, el("strong", {}, (sub.holders || []).map((h) => h.name).join(" e ") || "—"),
         el("span", { class: "dim" }, " · personale, non cedibile")),
@@ -12209,7 +12209,7 @@ class SpaBookingCard extends HTMLElement {
     if (open) {
       const uses = [...(sub.uses || [])].reverse();
       const reason = { entrata: "entrata", manuale: "a mano", assenza: "assente senza avviso" };
-      main.appendChild(el("div", { class: "send-panel" }, uses.length ? uses.map((u) => el("div", { class: `row wrap sub-use${u.undone_at ? " dim" : ""}` },
+      main.appendChild(el("div", { class: "send-panel" }, uses.length ? uses.map((u) => el("div", { class: `sub-use${u.undone_at ? " dim" : ""}` },
         el("span", {}, `${this._dateIt(u.day)} · ${(u.treatment_ids || []).map((t) => (this._lookup.treatment.get(t) || {}).name || "trattamento").join(", ")}`),
         el("span", { class: "dim" }, ` · ${reason[u.reason] || u.reason}${u.by ? ` · ${u.by}` : ""}${u.undone_at ? " · annullato" : ""}`),
         !u.undone_at && this._can("create_voucher") ? el("button", { class: "btn small ghost", disabled: this._busy,
@@ -12255,7 +12255,7 @@ class SpaBookingCard extends HTMLElement {
         !used && past && !appointment.checked_in && appointment.status === "confirmed"
           ? el("button", { class: "btn small", disabled: this._busy, title: "Non è venuto e non ha disdetto: l'ingresso viene scalato",
             on: { click: (e) => { e.stopPropagation(); if (window.confirm("Il cliente non è venuto e non ha avvisato: scalare l'ingresso?")) this._call("subscription_absent", { appointment_id: appointment.id }); } } },
-          el("ha-icon", { icon: "mdi:account-cancel-outline" }), "Assente senza avviso") : null,
+          el("ha-icon", { icon: "mdi:account-off-outline" }), "Assente senza avviso") : null,
         !used ? el("button", { class: "btn small ghost", disabled: this._busy, title: "Non pagare con l'abbonamento",
           on: { click: (e) => { e.stopPropagation(); this._call("link_subscription", { appointment_id: appointment.id, subscription_id: "" }); } } }, "Togli") : null));
     }
@@ -12265,7 +12265,7 @@ class SpaBookingCard extends HTMLElement {
       const item = this._subFigures(sub).items.find((i) => i.treatment_id === appointment.treatment_id);
       return el("button", { class: "btn small primary", disabled: this._busy, title: "Paga con l'abbonamento: l'ingresso si scala all'entrata",
         on: { click: (e) => { e.stopPropagation(); this._call("link_subscription", { appointment_id: appointment.id, subscription_id: sub.id }); } } },
-      el("ha-icon", { icon: "mdi:card-account-details-star-outline" }), `Usa ${sub.code} (restano ${item ? item.left : 0})`);
+      el("ha-icon", { icon: "mdi:card-account-details-outline" }), `Usa ${sub.code} (restano ${item ? item.left : 0})`);
     })));
   }
 
@@ -27475,8 +27475,13 @@ class SpaBookingCard extends HTMLElement {
       .sub-item-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
       .sub-bar { height: 6px; border-radius: 3px; background: var(--sb-soft); overflow: hidden; }
       .sub-bar span { display: block; height: 100%; background: var(--sb-accent, var(--primary-color)); }
-      .sub-total { width: 76px; }
-      .sub-use { font-size: 13px; align-items: center; }
+      .sub-total { width: 76px; flex: 0 0 76px; }
+      .sub-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+      .sub-row > .field { flex: 1 1 200px; min-width: 0; }
+      .sub-row > select { flex: 1 1 240px; min-width: 0; }
+      .sub-item { align-items: center; }
+      .sub-use { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; }
+      .sub-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
       .send-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--sb-soft); }
       .created-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--sb-radius);
                      background: var(--sb-ok-bg); color: var(--primary-text-color); flex-wrap: wrap; }
