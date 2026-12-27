@@ -117,6 +117,22 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.34.0** — (serve il riavvio di Home Assistant)
+  - **Abbonamenti**: voucher personali, non cedibili, con un numero di
+    ingressi per uno o più trattamenti (es. 10 ingressi Spa + 5 massaggi),
+    validi 1 o 2 anni o fino a una data, anche **di coppia** (due nomi, un
+    ingresso per tutte e due). Si vendono da Voucher › Nuovo abbonamento,
+    firmati con il PIN, e il titolare li riceve su WhatsApp.
+  - Nel dettaglio di un appuntamento del titolare, **Usa ABB-…** lo fa pagare
+    dall'abbonamento. L'ingresso si scala a **Registra entrata**, e il cliente
+    riceve su WhatsApp quanti ne restano. Un appuntamento annullato non
+    consuma niente. **Assente senza avviso** scala l'ingresso a chi non è
+    venuto senza avvisare.
+  - Nell'abbonamento: *Usa un ingresso* per chi arriva senza prenotazione, lo
+    storico degli ingressi con *Annulla ingresso*, e un promemoria prima della
+    scadenza se restano ingressi. I messaggi si modificano in Notifiche ›
+    Abbonamenti.
+
 - **v3.33.0** — (serve il riavvio di Home Assistant)
   - **Invia IBAN da ogni appuntamento** (solo reception): nel dettaglio di un
     appuntamento non saldato, il pulsante **Invia IBAN** manda al cliente su

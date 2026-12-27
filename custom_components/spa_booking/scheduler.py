@@ -157,6 +157,8 @@ class SpaBookingScheduler:
         await self._job(
             results, "voucher_expiry", coordinator.async_send_voucher_expiry_reminders
         )
+        # 3.34.0: subscriptions about to expire with entries left.
+        await self._job(results, "subscription_expiry", coordinator.async_subscription_expiry_tick)
         return results
 
     async def _job(

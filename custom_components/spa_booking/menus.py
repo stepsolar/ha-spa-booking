@@ -125,7 +125,7 @@ SECRET_SETTINGS = frozenset({"smtp_password", "google_client_secret", "telegram_
 
 _NOTIFY_PREFIXES = (
     "appointment_reminder_", "review_request_", "offer_", "report_", "low_spa_", "deposit_",
-    "op_", "request_",
+    "op_", "request_", "subscription_",
 )
 _NOTIFY_KEYS = frozenset({
     "cancel_message", "change_message", "summary_message", "summary_test_phone", "move_proposal_message",

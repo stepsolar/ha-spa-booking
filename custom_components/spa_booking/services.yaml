@@ -1368,6 +1368,174 @@ low_spa:
       selector:
         object:
 
+create_subscription:
+  name: Crea abbonamento
+  description: >-
+    Vende un abbonamento personale (o di coppia) con i suoi trattamenti e
+    ingressi, valido 12 o 24 mesi o fino a una data. Il titolare lo riceve su
+    WhatsApp.
+  fields:
+    holders:
+      name: Titolari
+      description: "[{name, phone}] (due per la coppia)"
+      required: true
+      selector:
+        object:
+    items:
+      name: Trattamenti
+      description: "[{treatment_id, total}]"
+      required: true
+      selector:
+        object:
+    couple:
+      name: Di coppia
+      selector:
+        boolean:
+    months:
+      name: Mesi di validità
+      selector:
+        number:
+          min: 1
+          max: 60
+    expires_on:
+      name: Scadenza (al posto dei mesi)
+      selector:
+        date:
+    price:
+      name: Prezzo pagato (€)
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+    notes:
+      name: Note
+      selector:
+        text:
+    send:
+      name: Invia al cliente
+      selector:
+        boolean:
+    pin:
+      name: PIN di chi lo crea
+      selector:
+        text:
+    created_by:
+      name: Creato da (automazioni)
+      selector:
+        text:
+
+update_subscription:
+  name: Modifica abbonamento
+  description: Titolari, scadenza, ingressi, prezzo o note (amministratori).
+  fields:
+    subscription_id:
+      name: ID abbonamento
+      required: true
+      selector:
+        text:
+    holders:
+      name: Titolari
+      selector:
+        object:
+    items:
+      name: Trattamenti
+      selector:
+        object:
+    expires_on:
+      name: Scadenza
+      selector:
+        date:
+    price:
+      name: Prezzo
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+    notes:
+      name: Note
+      selector:
+        text:
+
+delete_subscription:
+  name: Elimina abbonamento
+  description: Elimina un abbonamento (amministratori).
+  fields:
+    subscription_id:
+      name: ID abbonamento
+      required: true
+      selector:
+        text:
+
+subscription_use:
+  name: Usa un ingresso dell'abbonamento
+  description: Scala un ingresso per ogni trattamento indicato e avvisa il cliente.
+  fields:
+    subscription_id:
+      name: ID abbonamento
+      required: true
+      selector:
+        text:
+    treatment_ids:
+      name: Trattamenti
+      required: true
+      selector:
+        object:
+    notify:
+      name: Avvisa il cliente
+      selector:
+        boolean:
+
+subscription_undo:
+  name: Annulla un ingresso dell'abbonamento
+  description: Restituisce un ingresso scalato per sbaglio.
+  fields:
+    subscription_id:
+      name: ID abbonamento
+      required: true
+      selector:
+        text:
+    use_id:
+      name: ID ingresso
+      required: true
+      selector:
+        text:
+
+link_subscription:
+  name: Paga l'appuntamento con l'abbonamento
+  description: Collega (o scollega, vuoto) l'appuntamento a un abbonamento del titolare.
+  fields:
+    appointment_id:
+      name: ID appuntamento
+      required: true
+      selector:
+        text:
+    subscription_id:
+      name: ID abbonamento (vuoto = scollega)
+      selector:
+        text:
+
+subscription_absent:
+  name: Assente senza avviso
+  description: Il titolare non è venuto e non ha disdetto, l'ingresso viene scalato.
+  fields:
+    appointment_id:
+      name: ID appuntamento
+      required: true
+      selector:
+        text:
+
+send_subscription:
+  name: Invia l'abbonamento al cliente
+  description: Rimanda su WhatsApp l'abbonamento con gli ingressi rimasti.
+  fields:
+    subscription_id:
+      name: ID abbonamento
+      required: true
+      selector:
+        text:
+
 send_bank_details:
   name: Invia estremi bancari all'ospite
   description: >-

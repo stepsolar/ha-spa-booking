@@ -141,6 +141,7 @@ from .exceptions import (
 )
 from . import access, email_sender, gdrive_backup, google_auth, messaging, poster as poster_mod, qr as qr_mod, wp_shop
 from . import site_contacts as site_mod
+from .subscriptions import SubscriptionsMixin
 from .waha import WahaAuthenticationError, WahaError
 from .waha_inbound import WahaInbound
 from .gh_bridge import SESSION as GH_SESSION, GhBridge
@@ -378,7 +379,7 @@ def _person_key(client: dict[str, Any]) -> str:
     return " ".join(words)
 
 
-class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+class SpaBookingCoordinator(SubscriptionsMixin, DataUpdateCoordinator[dict[str, Any]]):
     """Store and manage every SPA booking record."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -2723,6 +2724,11 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             rebuilt["deposit_request_sent_at"] = appointment.get("deposit_request_sent_at", "")
             for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
                 rebuilt[key] = appointment.get(key, "" if key != "bank_details_amount" else 0)
+            # 3.34.0: a subscription keeps paying it, whatever the form said.
+            if appointment.get("subscription_id"):
+                rebuilt["subscription_id"] = appointment["subscription_id"]
+                rebuilt["subscription_price_before"] = appointment.get("subscription_price_before")
+                rebuilt["price"] = 0.0
             moved = (rebuilt.get("start") != appointment.get("start")
                      or rebuilt.get("treatment_id") != appointment.get("treatment_id"))
             rebuilt["changed_at"] = dt_util.utcnow().isoformat() if moved else appointment.get("changed_at", "")
@@ -6485,6 +6491,10 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         appointment["deposit_request_sent_at"] = existing_appt.get("deposit_request_sent_at", "")
                         for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
                             appointment[key] = existing_appt.get(key, "" if key != "bank_details_amount" else 0)
+                        if existing_appt.get("subscription_id"):
+                            appointment["subscription_id"] = existing_appt["subscription_id"]
+                            appointment["subscription_price_before"] = existing_appt.get("subscription_price_before")
+                            appointment["price"] = 0.0
                         appointment["review_request_sent"] = existing_appt.get("review_request_sent", False)
                         appointment["deposit_request_sent"] = existing_appt.get("deposit_request_sent", False)
                         kept_ids.add(existing_appt["id"])
@@ -7954,6 +7964,8 @@ class SpaBookingCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                             and appointment["id"] in v.get("appointment_ids", []) and not v.get("wp_redeemed")), None)
             if voucher is not None:
                 await self.async_wp_redeem(voucher["id"])
+        # 3.34.0: an appointment paid by a subscription uses its entry now.
+        await self.async_subscription_arrival(appointment, arrived)
         return self.appointment_payload(appointment)
 
     async def async_check_out_appointment(self, appointment_id: str) -> dict[str, Any]:
