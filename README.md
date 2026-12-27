@@ -117,6 +117,12 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.34.1** — (basta ricaricare la pagina)
+  - **Scheda Nuovo di nuovo visibile**: con la 3.34.0 la scheda Nuovo (e le
+    altre schede con i sotto-menu a barra) restava vuota. Lo stile della barra
+    degli ingressi degli abbonamenti usava lo stesso nome dei sotto-menu e li
+    schiacciava a 6 pixel di altezza. Ora la barra ha un nome suo.
+
 - **v3.34.0** — (serve il riavvio di Home Assistant)
   - **Abbonamenti**: voucher personali, non cedibili, con un numero di
     ingressi per uno o più trattamenti (es. 10 ingressi Spa + 5 massaggi),
