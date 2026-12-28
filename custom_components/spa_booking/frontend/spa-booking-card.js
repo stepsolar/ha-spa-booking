@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.36.0";
+const CARD_VERSION = "3.36.1";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -1939,6 +1939,10 @@ class SpaBookingCard extends HTMLElement {
         partners: data.partners || [],
         // The people of the website (3.3.0).
         site_contacts: data.site_contacts || [],
+        // 3.36.1: the subscriptions (3.34) and the agencies (3.36) were saved
+        // but never copied here, so the card did not show them.
+        subscriptions: data.subscriptions || [],
+        agencies: data.agencies || [],
         loyalty: data.loyalty || {},
         partner_points: data.partner_points || {},
       };

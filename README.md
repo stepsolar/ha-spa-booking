@@ -117,6 +117,11 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.36.1** — (basta ricaricare la pagina)
+  - **Agenzie e abbonamenti ora compaiono**: venivano salvati, ma la card non
+    li leggeva quando caricava i dati, quindi le liste restavano vuote.
+    Quelli già inseriti ricompaiono subito, senza doverli inserire di nuovo.
+
 - **v3.36.0** — (serve il riavvio di Home Assistant)
   - **Agenzie** (Clienti › Agenzie): ogni agenzia ha logo, contatti, partita
     IVA e **commissione %**. **Scarica il modello** (CSV per Excel) e
