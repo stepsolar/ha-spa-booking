@@ -16203,7 +16203,7 @@ class SpaBookingCard extends HTMLElement {
         el("div", { class: "dim small" }, "Come si vede il menu interno di ogni scheda sugli schermi stretti; sul computer resta in riga.")),
       // 3.35.0: the Agenda on big screens.
       el("div", { class: "cfg-box nt-panel" },
-        el("div", { class: "pg-step-head" }, el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:monitor" })),
+        el("div", { class: "pg-step-head" }, el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:calendar-week" })),
           el("span", { class: "pg-step-title" }, "Agenda sugli schermi grandi")),
         el("label", { class: "nt-auto" }, el("input", { type: "checkbox", checked: draft.agenda_full_width !== false,
           on: { change: (event) => { draft.agenda_full_width = event.target.checked; changed(); } } }),
