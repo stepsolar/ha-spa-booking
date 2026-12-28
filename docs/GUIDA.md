@@ -579,6 +579,39 @@ mano. Ogni email ha il link «Cancella l'iscrizione».
 
 ---
 
+### Agenzie (3.36)
+
+In Clienti › **Agenzie** ci sono le agenzie che mandano clienti alla spa.
+
+- **Nuova agenzia**: compili nome, referente, telefono, email, città,
+  indirizzo, partita IVA, **commissione (%)** e note. Con **Carica il logo**
+  scegli un PNG o un JPG, che viene rimpicciolito da solo. Con l'icona della
+  matita la modifichi; togliendo *Attiva* l'agenzia non compare più nelle nuove
+  prenotazioni.
+- **Scarica il modello** scarica `agenzie-modello.csv`, un file che Excel apre,
+  con le colonne giuste e due righe di esempio: *Nome agenzia; Referente;
+  Telefono; Email; Città; Indirizzo; Partita IVA; Commissione %; Note*.
+  Compilalo con un'agenzia per riga, salvalo come CSV e caricalo con
+  **Importa file**. Prima di importare vedi quante agenzie ci sono. Un'agenzia
+  già presente (stessa email, o stesso nome e città) non viene duplicata:
+  prende solo i dati che le mancavano. Il logo si aggiunge poi dalla modifica.
+- **Commissioni del mese**: scegli il mese e vedi, per ogni agenzia e in
+  totale, gli appuntamenti, il loro valore e la commissione da riconoscere.
+  Gli appuntamenti annullati non contano.
+
+![Agenzie](anteprime/183-agenzie.png)
+
+![Modifica agenzia](anteprime/184-agenzia-modifica.png)
+
+**Sulle prenotazioni.** In Nuovo › Cliente si sceglie *Mandato da un'agenzia*.
+Nel dettaglio di un appuntamento la riga **Agenzia** permette di cambiarla o
+toglierla, e vale per tutta la prenotazione. In **agenda** gli appuntamenti
+dell'agenzia mostrano il suo **logo**, o le iniziali se il logo non c'è, con il
+nome dell'agenzia. Il logo compare anche in Uscite, in Prossimi arrivi e
+nell'elenco sul telefono.
+
+![Logo dell'agenzia in agenda](anteprime/182-agenda-logo-agenzia.png)
+
 ## 10. Voucher
 
 ![Voucher](anteprime/v3/v3-12-voucher.png)

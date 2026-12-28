@@ -1536,6 +1536,60 @@ send_subscription:
       selector:
         text:
 
+save_agency:
+  name: Salva agenzia
+  description: Aggiunge o modifica un'agenzia (logo, contatti, commissione).
+  fields:
+    id:
+      name: ID (vuoto = nuova)
+      selector:
+        text:
+    name:
+      name: Nome
+      selector:
+        text:
+    commission_pct:
+      name: Commissione %
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 0.5
+
+delete_agency:
+  name: Elimina agenzia
+  description: Elimina un'agenzia; gli appuntamenti restano, senza agenzia.
+  fields:
+    agency_id:
+      name: ID agenzia
+      required: true
+      selector:
+        text:
+
+import_agencies:
+  name: Importa agenzie
+  description: Aggiunge un elenco di agenzie (dal modello CSV compilato).
+  fields:
+    agencies:
+      name: Agenzie
+      required: true
+      selector:
+        object:
+
+set_appointment_agency:
+  name: Agenzia dell'appuntamento
+  description: Indica (o toglie) l'agenzia che ha mandato la prenotazione.
+  fields:
+    appointment_id:
+      name: ID appuntamento
+      required: true
+      selector:
+        text:
+    agency_id:
+      name: ID agenzia (vuoto = nessuna)
+      selector:
+        text:
+
 send_bank_details:
   name: Invia estremi bancari all'ospite
   description: >-

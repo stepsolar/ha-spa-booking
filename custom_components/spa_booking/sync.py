@@ -62,6 +62,7 @@ from .const import (
     KEY_TREATMENTS,
     KEY_VOUCHERS,
     KEY_SUBSCRIPTIONS,
+    KEY_AGENCIES,
 )
 from .exceptions import ValidationError
 from .normalize import (
@@ -73,6 +74,7 @@ from .normalize import (
     _norm_partner,
     _norm_promo_voucher,
     _norm_subscription,
+    _norm_agency,
     _norm_request,
     _norm_slot_block,
     _norm_treatment,
@@ -111,6 +113,7 @@ COLLECTIONS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     KEY_PROMO_VOUCHERS: _norm_promo_voucher,
     KEY_PARTNERS: _norm_partner,
     KEY_SUBSCRIPTIONS: _norm_subscription,
+    KEY_AGENCIES: _norm_agency,
     KEY_SITE_CONTACTS: norm_contact,
 }
 SETTINGS = "settings"

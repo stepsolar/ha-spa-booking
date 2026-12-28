@@ -164,6 +164,11 @@ SERVICE_SITE_CONTACT_SUBSCRIBE = "site_contact_subscribe"
 SERVICE_PARTNER_POSTER_PREVIEW = "partner_poster_preview"
 SERVICE_DELETE_PARTNER = "delete_partner"
 SERVICE_IMPORT_PARTNERS = "import_partners"
+# 3.36.0: the agencies.
+SERVICE_SAVE_AGENCY = "save_agency"
+SERVICE_DELETE_AGENCY = "delete_agency"
+SERVICE_IMPORT_AGENCIES = "import_agencies"
+SERVICE_SET_APPOINTMENT_AGENCY = "set_appointment_agency"
 SERVICE_DELETE_ALL_PARTNERS = "delete_all_partners"
 SERVICE_PARTNER_DETAIL = "partner_detail"
 SERVICE_SEND_LOYALTY_VOUCHER = "send_loyalty_voucher"
@@ -318,6 +323,10 @@ ALL_SERVICES = (
     SERVICE_SITE_CONTACT_SUBSCRIBE,
     SERVICE_DELETE_PARTNER,
     SERVICE_IMPORT_PARTNERS,
+    SERVICE_SAVE_AGENCY,
+    SERVICE_DELETE_AGENCY,
+    SERVICE_IMPORT_AGENCIES,
+    SERVICE_SET_APPOINTMENT_AGENCY,
     SERVICE_DELETE_ALL_PARTNERS,
     SERVICE_PARTNER_DETAIL,
     SERVICE_SEND_LOYALTY_VOUCHER,
@@ -1258,6 +1267,8 @@ BOOKING_ROW_SCHEMA = vol.Schema(
         ),
         #: The partner who brought the party (id or code, 2.5.0).
         vol.Optional("partner_id"): vol.Any(cv.string, None),
+        #: 3.36.0: the agency that sent the party.
+        vol.Optional("agency_id"): vol.Any(cv.string, None),
     },
     extra=vol.PREVENT_EXTRA,
 )
@@ -1502,6 +1513,26 @@ SAVE_PARTNER_SCHEMA = vol.Schema(
 
 WP_EMPTY_SCHEMA = vol.Schema({}, extra=vol.PREVENT_EXTRA)
 WP_REDEEM_SCHEMA = vol.Schema({vol.Required("voucher_id"): cv.string}, extra=vol.PREVENT_EXTRA)
+
+SAVE_AGENCY_SCHEMA = vol.Schema({
+    vol.Optional("id"): vol.Any(cv.string, None),
+    vol.Optional("name"): vol.Any(cv.string, None),
+    vol.Optional("contact_name"): vol.Any(cv.string, None),
+    vol.Optional("phone"): vol.Any(cv.string, None),
+    vol.Optional("email"): vol.Any(cv.string, None),
+    vol.Optional("city"): vol.Any(cv.string, None),
+    vol.Optional("address"): vol.Any(cv.string, None),
+    vol.Optional("vat"): vol.Any(cv.string, None),
+    vol.Optional("commission_pct"): vol.Any(vol.Coerce(float), cv.string, None),
+    vol.Optional("logo"): vol.Any(cv.string, None),
+    vol.Optional("notes"): vol.Any(cv.string, None),
+    vol.Optional("active"): vol.Any(cv.boolean, None),
+}, extra=vol.PREVENT_EXTRA)
+AGENCY_ID_SCHEMA = vol.Schema({vol.Required("agency_id"): cv.string}, extra=vol.PREVENT_EXTRA)
+IMPORT_AGENCIES_SCHEMA = vol.Schema({vol.Required("agencies"): vol.All(cv.ensure_list, [dict])}, extra=vol.PREVENT_EXTRA)
+SET_APPOINTMENT_AGENCY_SCHEMA = vol.Schema(
+    {vol.Required(ATTR_APPOINTMENT_ID): cv.string, vol.Optional("agency_id", default=""): vol.Any(cv.string, None)},
+    extra=vol.PREVENT_EXTRA)
 
 IMPORT_PARTNERS_SCHEMA = vol.Schema(
     {vol.Required("partners"): vol.All(cv.ensure_list, [dict])}, extra=vol.PREVENT_EXTRA
@@ -2229,6 +2260,23 @@ async def _async_partner_reward(call: ServiceCall) -> ServiceResponse:
     return await _coordinator(call).async_partner_reward(
         call.data["partner_id"], _acting_name(), call.data.get("send", True)
     )
+
+
+async def _async_save_agency(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_save_agency(dict(call.data))
+
+
+async def _async_delete_agency(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_delete_agency(call.data["agency_id"])
+
+
+async def _async_import_agencies(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_import_agencies(call.data["agencies"])
+
+
+async def _async_set_appointment_agency(call: ServiceCall) -> ServiceResponse:
+    return await _coordinator(call).async_set_appointment_agency(
+        call.data[ATTR_APPOINTMENT_ID], str(call.data.get("agency_id") or ""))
 
 
 async def _async_set_appointment_partner(call: ServiceCall) -> ServiceResponse:
@@ -3899,6 +3947,10 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
     SERVICE_JOIN_GROUP: (_async_join_group, JOIN_GROUP_SCHEMA, SupportsResponse.ONLY),
     SERVICE_PARTNER_REWARD: (_async_partner_reward, PARTNER_REWARD_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SET_APPOINTMENT_PARTNER: (_async_set_appointment_partner, SET_APPOINTMENT_PARTNER_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SAVE_AGENCY: (_async_save_agency, SAVE_AGENCY_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_DELETE_AGENCY: (_async_delete_agency, AGENCY_ID_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_IMPORT_AGENCIES: (_async_import_agencies, IMPORT_AGENCIES_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SET_APPOINTMENT_AGENCY: (_async_set_appointment_agency, SET_APPOINTMENT_AGENCY_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SEND_PARTNER_CAMPAIGN: (_async_send_partner_campaign, SEND_PARTNER_CAMPAIGN_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SEND_PARTNER_POSTER: (_async_send_partner_poster, SEND_PARTNER_POSTER_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SITE_SYNC: (_async_site_sync, WP_EMPTY_SCHEMA, SupportsResponse.ONLY),
@@ -4266,6 +4318,12 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_JOIN_GROUP: "operator",
     SERVICE_PARTNER_REWARD: "manager",
     SERVICE_SET_APPOINTMENT_PARTNER: "operator",
+    # 3.36.0: the reception adds agencies and names them on bookings; who
+    # manages the spa imports lists and deletes.
+    SERVICE_SAVE_AGENCY: "operator",
+    SERVICE_DELETE_AGENCY: "manager",
+    SERVICE_IMPORT_AGENCIES: "manager",
+    SERVICE_SET_APPOINTMENT_AGENCY: "operator",
     SERVICE_SEND_PARTNER_CAMPAIGN: "manager",
     SERVICE_SEND_PARTNER_POSTER: "manager",
     SERVICE_SITE_SYNC: "manager",

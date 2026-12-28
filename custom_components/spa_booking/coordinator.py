@@ -141,6 +141,7 @@ from .exceptions import (
 )
 from . import access, email_sender, gdrive_backup, google_auth, messaging, poster as poster_mod, qr as qr_mod, wp_shop
 from . import site_contacts as site_mod
+from .agencies import AgenciesMixin
 from .subscriptions import SubscriptionsMixin
 from .waha import WahaAuthenticationError, WahaError
 from .waha_inbound import WahaInbound
@@ -379,7 +380,7 @@ def _person_key(client: dict[str, Any]) -> str:
     return " ".join(words)
 
 
-class SpaBookingCoordinator(SubscriptionsMixin, DataUpdateCoordinator[dict[str, Any]]):
+class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordinator[dict[str, Any]]):
     """Store and manage every SPA booking record."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -2724,6 +2725,7 @@ class SpaBookingCoordinator(SubscriptionsMixin, DataUpdateCoordinator[dict[str, 
             rebuilt["deposit_request_sent_at"] = appointment.get("deposit_request_sent_at", "")
             for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
                 rebuilt[key] = appointment.get(key, "" if key != "bank_details_amount" else 0)
+            rebuilt["agency_id"] = appointment.get("agency_id", "")
             # 3.34.0: a subscription keeps paying it, whatever the form said.
             if appointment.get("subscription_id"):
                 rebuilt["subscription_id"] = appointment["subscription_id"]
@@ -3056,6 +3058,8 @@ class SpaBookingCoordinator(SubscriptionsMixin, DataUpdateCoordinator[dict[str, 
                         )
                         # The partner who brought the party (2.5.0).
                         appointment["partner_id"] = self._partner_id_of(row.get("partner_id"))
+                        # 3.36.0: the agency that sent the party.
+                        appointment["agency_id"] = self._agency_id_of(row.get("agency_id"))
                         self._apply_package(appointment, entry)
                         self._apply_partner_discount(appointment)
                         if is_new and not any(
@@ -6491,6 +6495,7 @@ class SpaBookingCoordinator(SubscriptionsMixin, DataUpdateCoordinator[dict[str, 
                         appointment["deposit_request_sent_at"] = existing_appt.get("deposit_request_sent_at", "")
                         for key in ("bank_details_sent_at", "bank_details_amount", "bank_details_kind"):
                             appointment[key] = existing_appt.get(key, "" if key != "bank_details_amount" else 0)
+                        appointment["agency_id"] = existing_appt.get("agency_id", "")
                         if existing_appt.get("subscription_id"):
                             appointment["subscription_id"] = existing_appt["subscription_id"]
                             appointment["subscription_price_before"] = existing_appt.get("subscription_price_before")
