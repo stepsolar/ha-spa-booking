@@ -897,6 +897,7 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("card_title"): vol.Any(cv.string, None),
         vol.Optional("whatsapp_tab"): cv.boolean,
         vol.Optional("chat_in_cards"): cv.boolean,
+        vol.Optional("agenda_full_width"): cv.boolean,
         vol.Optional("pin_idle_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=240)),
         # Telecamere tab: one flat, user-ordered tile list (each camera carries
         # its name/icon/visibility/span). A bare entity-id string is accepted

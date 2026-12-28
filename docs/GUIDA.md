@@ -158,6 +158,18 @@ appuntamenti; *Apri la giornata* (o il doppio clic) passa alla timeline.
 
 ---
 
+### Schermi grandi (3.35)
+
+Su uno schermo grande, oltre 1400 pixel, l'Agenda usa **tutta la larghezza**.
+Le ore sono più larghe, quindi negli appuntamenti si leggono nome e
+trattamento interi. La striscia dei giorni mostra **più giorni**, da 9 a 14
+secondo lo schermo, con riquadri della stessa misura. La colonna **Uscite /
+Prossimi arrivi** è più larga. Le altre schede restano al centro. L'opzione è
+in Configurazione › **Agenda sugli schermi grandi** («Agenda a tutta
+larghezza», accesa di partenza).
+
+![Agenda a tutta larghezza](anteprime/181-agenda-larga.png)
+
 ## 3. Scheda dell'appuntamento
 
 Tocca un appuntamento: su computer la scheda si apre a destra senza coprire

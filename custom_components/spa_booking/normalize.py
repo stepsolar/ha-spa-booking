@@ -896,6 +896,8 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         # appointments, clients and operators.
         "whatsapp_tab": bool(raw.get("whatsapp_tab", True)),
         "chat_in_cards": bool(raw.get("chat_in_cards", True)),
+        # 3.35.0: the Agenda as wide as a big screen.
+        "agenda_full_width": bool(raw.get("agenda_full_width", True)),
         # Access level per user (Accessi tab). Unknown values are dropped so a
         # bad edit can never grant more than intended.
         KEY_PERMISSIONS: {
