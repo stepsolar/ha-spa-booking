@@ -117,6 +117,17 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.36.0** — (serve il riavvio di Home Assistant)
+  - **Agenzie** (Clienti › Agenzie): ogni agenzia ha logo, contatti, partita
+    IVA e **commissione %**. **Scarica il modello** (CSV per Excel) e
+    **Importa file** caricano una lista di agenzie senza doppioni.
+    **Commissioni del mese** mostra, per ogni agenzia e in totale,
+    appuntamenti, valore e commissione da riconoscere.
+  - L'agenzia si sceglie in Nuovo › Cliente, oppure nel dettaglio
+    dell'appuntamento, e vale per tutta la prenotazione. In **agenda**
+    l'appuntamento mostra il **logo dell'agenzia** (o le sue iniziali) e il
+    nome; il logo compare anche in Uscite, Prossimi arrivi e sul telefono.
+
 - **v3.35.0** — (serve il riavvio di Home Assistant)
   - **Agenda a tutta larghezza sugli schermi grandi**: solo l'Agenda occupa
     tutta la larghezza. Le ore sono più larghe e si leggono i nomi interi.

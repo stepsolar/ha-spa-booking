@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.35.0";
+const CARD_VERSION = "3.36.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -783,6 +783,37 @@ const PARTNER_COLUMNS = {
   email: ["email", "e-mail", "mail", "posta elettronica"],
   notes: ["note", "notes", "sito", "sito web", "website"],
 };
+
+/** 3.36.0: the columns of the agencies' model, as people may write them. */
+const AGENCY_COLUMNS = {
+  name: ["nome agenzia", "agenzia", "nome", "ragione sociale", "denominazione", "name"],
+  contact_name: ["referente", "contatto", "persona di riferimento", "titolare", "responsabile"],
+  phone: ["telefono", "cellulare", "tel", "tel.", "phone"],
+  email: ["email", "e-mail", "mail", "posta elettronica"],
+  city: ["città", "citta", "comune", "località", "localita", "city"],
+  address: ["indirizzo", "via", "address"],
+  vat: ["partita iva", "p.iva", "p. iva", "piva", "codice fiscale", "vat"],
+  commission_pct: ["commissione %", "commissione", "commissione (%)", "provvigione", "provvigione %", "%"],
+  notes: ["note", "notes"],
+};
+
+/** The agencies in a CSV file, keyed for the import_agencies service. */
+function agenciesFromCsv(text) {
+  const rows = parseDelimited(text);
+  if (rows.length < 2) return [];
+  const header = rows[0].map((cell) => cell.trim().toLowerCase());
+  const index = {};
+  Object.entries(AGENCY_COLUMNS).forEach(([key, names]) => {
+    const at = header.findIndex((name) => names.includes(name));
+    if (at >= 0) index[key] = at;
+  });
+  if (index.name == null) return [];
+  return rows.slice(1).map((cells) => {
+    const entry = {};
+    Object.keys(AGENCY_COLUMNS).forEach((key) => { entry[key] = index[key] != null ? String(cells[index[key]] || "").trim() : ""; });
+    return entry;
+  }).filter((entry) => entry.name);
+}
 
 function parseDelimited(text) {
   const clean = String(text || "").replace(/^﻿/, "");
@@ -3275,6 +3306,8 @@ class SpaBookingCard extends HTMLElement {
     });
     // The partner who brought the party (2.5.0), on every row.
     if (this._form.partner_id) rows.forEach((row) => { row.partner_id = this._form.partner_id; });
+    // 3.36.0: the agency that sent the party.
+    if (this._form.agency_id) rows.forEach((row) => { row.agency_id = this._form.agency_id; });
     return rows;
   }
 
@@ -3578,6 +3611,9 @@ class SpaBookingCard extends HTMLElement {
       send_guest_summary: "Messaggio inviato all'ospite.",
       send_deposit_request: "Richiesta acconto inviata all'ospite.",
       send_bank_details: "Estremi bancari inviati all'ospite su WhatsApp.",
+      save_agency: "Agenzia salvata.",
+      delete_agency: "Agenzia eliminata.",
+      set_appointment_agency: "Agenzia dell'appuntamento aggiornata.",
       subscription_use: "Ingresso scalato dall'abbonamento.",
       subscription_undo: "Ingresso restituito all'abbonamento.",
       link_subscription: "Abbonamento aggiornato sull'appuntamento.",
@@ -5179,8 +5215,10 @@ class SpaBookingCard extends HTMLElement {
           title: `${timeOf(start)}–${timeOf(end)} · ${name} · ${this._treatmentName(appointment)}`,
           on: { click: () => this._openDetail(appointment) },
         },
-        el("b", {}, name, this._chatDot(appointment)),
-        el("span", {}, `${timeOf(start)} · ${this._treatmentName(appointment)}`));
+        this._agencyBadge(appointment, 26),
+        el("span", { class: "ag-ev-text" }, el("b", {}, name, this._chatDot(appointment)),
+          el("span", {}, `${timeOf(start)} · ${this._treatmentName(appointment)}${this._agency(appointment.agency_id) ? ` · ${this._agency(appointment.agency_id).name}` : ""}`)));
+        if (appointment.agency_id && this._agency(appointment.agency_id)) block.classList.add("has-agz");
         track.appendChild(block);
         if (pause > 0) {
           track.appendChild(el("span", { class: "ag-pause", title: `Pausa ${pause}′`,
@@ -5242,6 +5280,7 @@ class SpaBookingCard extends HTMLElement {
       on: { click: () => this._openDetail(appointment) },
     },
     el("span", { class: "ag-next-time" }, timeText),
+    this._agencyBadge(appointment, 24),
     el("span", { class: "ag-next-text" }, el("b", {}, this._clientName(appointment)),
       el("span", {}, [this._treatmentName(appointment), this._operatorName(appointment)].filter(Boolean).join(" · "))),
     action);
@@ -5291,7 +5330,7 @@ class SpaBookingCard extends HTMLElement {
       },
       el("span", { class: "ag-card-time" }, start ? timeOf(start) : "—", el("small", {}, end ? timeOf(end) : "")),
       el("span", { class: "ag-card-body" },
-        el("b", {}, this._clientName(appointment) + (members.length > 1 ? ` (${members.length})` : ""), this._chatDot(appointment)),
+        el("b", {}, this._agencyBadge(appointment, 18), this._clientName(appointment) + (members.length > 1 ? ` (${members.length})` : ""), this._chatDot(appointment)),
         el("span", {}, [this._treatmentName(appointment), operator].filter(Boolean).join(" · ")),
         this._interruptionText(appointment) ? el("small", { class: "int-line" }, el("ha-icon", { icon: "mdi:pause-circle-outline" }), " ", this._interruptionText(appointment)) : null,
         tag ? el("span", { class: `ag-tag ${state}` }, el("ha-icon", { icon: tag[1] }), tag[0]) : null),
@@ -6050,6 +6089,17 @@ class SpaBookingCard extends HTMLElement {
               el("option", { value: "", selected: !appointment.partner_id }, "Nessuno"),
               ...(this._data.partners || []).map((p) => el("option", { value: p.id, selected: appointment.partner_id === p.id }, this._partnerName(p.id))))
             : (this._partnerName(appointment.partner_id) || "nessuno"))
+          : null,
+        (this._data.agencies || []).length || appointment.agency_id
+          ? this._detailLine("Agenzia", canBook && !cancelled
+            ? el("span", { class: "wa-send-cell" }, this._agencyBadge(appointment, 24),
+              el("select", { class: "input dt-partner", disabled: this._busy, on: { change: async (event) => {
+                try { await this._call("set_appointment_agency", { appointment_id: appointment.id, agency_id: event.target.value }); } catch (error) { /* shown */ }
+              } } },
+              el("option", { value: "", selected: !appointment.agency_id }, "Nessuna"),
+              ...(this._data.agencies || []).filter((a) => a.active !== false || a.id === appointment.agency_id)
+                .map((a) => el("option", { value: a.id, selected: appointment.agency_id === a.id }, a.name))))
+            : ((this._agency(appointment.agency_id) || {}).name || "nessuna"))
           : null,
         appointment.package_key
           ? this._detailLine("Pacchetto", `${appointment.package_name || "Pacchetto dello shop"} · accessori inclusi`)
@@ -7591,7 +7641,7 @@ class SpaBookingCard extends HTMLElement {
         ? el("div", { class: "hint" }, `Questo trattamento richiede almeno ${this._peopleMin()} persone insieme nella stessa fascia.`)
         : null));
     steps.appendChild(this._pageStep(2, "Trattamenti", this._formBlock("booking", multi)));
-    steps.appendChild(this._pageStep(3, "Cliente", this._formBlock("client", multi), this._formBlock("guest", multi), this._partnerField(this._form)));
+    steps.appendChild(this._pageStep(3, "Cliente", this._formBlock("client", multi), this._formBlock("guest", multi), this._partnerField(this._form), this._agencyField(this._form)));
     steps.appendChild(this._pageStep(4, "Prezzo e pagamento", this._formBlock("totali", multi), this._formBlock("incassi", multi)));
     steps.appendChild(this._pageStep(5, "Stato e note", this._formBlock("prenotazione", multi), this._formBlock("notes", multi)));
 
@@ -14105,12 +14155,14 @@ class SpaBookingCard extends HTMLElement {
     wrap.appendChild(el("div", { class: "nt-tabs", role: "tablist" },
       [["clienti", "mdi:account-multiple-outline", `Clienti (${(this._data.clients || []).length})`],
         ["partner", "mdi:handshake-outline", `Partner (${partners})`],
+        ["agenzie", "mdi:storefront-outline", `Agenzie (${(this._data.agencies || []).length})`],
         ["sito", "mdi:web", `Sito (${(this._data.site_contacts || []).length})`]]
         .map(([id, icon, label]) => el("button", {
           class: `nt-tab${tab === id ? " on" : ""}`, role: "tab", "aria-selected": tab === id ? "true" : "false",
           on: { click: () => { this._clientsTab = id; this._render(); } },
         }, el("ha-icon", { icon }), el("span", {}, label)))));
-    add(wrap, tab === "partner" ? this._renderPartners() : tab === "sito" ? this._renderSiteContacts() : this._renderClientsList());
+    add(wrap, tab === "partner" ? this._renderPartners() : tab === "agenzie" ? this._renderAgencies()
+      : tab === "sito" ? this._renderSiteContacts() : this._renderClientsList());
     return wrap;
   }
 
@@ -14417,6 +14469,246 @@ class SpaBookingCard extends HTMLElement {
       el("select", { class: "input", on: { change: (event) => { state.partner_id = event.target.value; this._render(); } } },
         el("option", { value: "", selected: !state.partner_id }, "Nessun partner"),
         ...partners.map((p) => el("option", { value: p.id, selected: state.partner_id === p.id }, `${this._partnerName(p.id)} · ${p.code}`))));
+  }
+
+  // ------------------------------------------------------------------
+  // 3.36.0: agencies («Agenzie»)
+  _agency(id) {
+    return id ? (this._data.agencies || []).find((a) => a.id === id) || null : null;
+  }
+
+  /** The agency's logo (or its initials) for a block of the Agenda. */
+  _agencyBadge(appointment, size = 22) {
+    const agency = this._agency(appointment && appointment.agency_id);
+    if (!agency) return null;
+    const style = `width:${size}px;height:${size}px`;
+    return agency.logo
+      ? el("img", { class: "agz-logo", src: agency.logo, alt: agency.name, title: agency.name, style })
+      : el("span", { class: "agz-logo agz-initials", title: agency.name, style: `${style};font-size:${Math.round(size * 0.42)}px` }, this._initials(agency.name));
+  }
+
+  /** Step 3 of Nuovo: the agency that sent the booking. */
+  _agencyField(state) {
+    const agencies = (this._data.agencies || []).filter((a) => a.active !== false || a.id === state.agency_id);
+    if (!agencies.length) return null;
+    return el("label", { class: "field" }, el("span", {}, "Mandato da un'agenzia"),
+      el("select", { class: "input", on: { change: (event) => { state.agency_id = event.target.value; this._render(); } } },
+        el("option", { value: "", selected: !state.agency_id }, "Nessuna agenzia"),
+        ...agencies.map((a) => el("option", { value: a.id, selected: state.agency_id === a.id },
+          `${a.name}${a.commission_pct ? ` · ${String(a.commission_pct).replace(".", ",")}%` : ""}`))));
+  }
+
+  /** What an agency brought in a month: appointments, total and commission. */
+  _agencyMonth(agency, month) {
+    const list = (this._data.appointments || []).filter((a) => a.agency_id === agency.id && a.status !== "cancelled"
+      && String(a.start || "").slice(0, 7) === month);
+    const total = list.reduce((sum, a) => sum + (Number(this._appointmentTotals(a).total) || 0), 0);
+    const pct = Number(agency.commission_pct) || 0;
+    return { count: list.length, total: Math.round(total * 100) / 100, commission: Math.round(total * pct) / 100 };
+  }
+
+  _renderAgencies() {
+    const wrap = el("div", { class: "stack" });
+    const canEdit = this._can("create_voucher");
+    const canManage = this._can("config");
+    const month = this._agencyMonthKey || todayStr().slice(0, 7);
+    wrap.appendChild(this._sectionHead("mdi:storefront-outline", "Agenzie",
+      "Le agenzie che mandano clienti: logo, contatti e commissione. Il logo compare in agenda sugli appuntamenti dell'agenzia.",
+      el("span", { class: "abb-head-actions" },
+        canEdit && !this._agencyDraft ? el("button", { class: "btn primary", on: { click: () => { this._agencyDraft = { name: "", contact_name: "", phone: "", email: "", city: "", address: "", vat: "", commission_pct: "", notes: "", logo: "" }; this._render(); } } },
+          el("ha-icon", { icon: "mdi:plus" }), "Nuova agenzia") : null,
+        canManage ? el("button", { class: "btn", on: { click: () => this._agencyImportPick() } }, el("ha-icon", { icon: "mdi:file-upload-outline" }), "Importa file") : null,
+        el("button", { class: "btn", title: "Il file da compilare (Excel lo apre) e poi importare", on: { click: () => this._agencyTemplate() } },
+          el("ha-icon", { icon: "mdi:file-download-outline" }), "Scarica il modello"))));
+    add(wrap, this._agencyImportPanel());
+    if (this._agencyDraft) wrap.appendChild(this._agencyForm());
+    const agencies = [...(this._data.agencies || [])].sort((a, b) => a.name.localeCompare(b.name));
+    const months = [];
+    const now = new Date(`${todayStr()}T00:00:00`);
+    for (let i = 0; i < 13; i += 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
+    const monthName = (key) => new Date(`${key}-01T00:00:00`).toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+    if (agencies.length) {
+      const sums = agencies.map((a) => this._agencyMonth(a, month));
+      const tot = sums.reduce((t, x) => ({ count: t.count + x.count, total: t.total + x.total, commission: t.commission + x.commission }), { count: 0, total: 0, commission: 0 });
+      wrap.appendChild(el("div", { class: "cfg-box agz-month" },
+        el("label", { class: "field" }, el("span", {}, "Commissioni del mese"),
+          el("select", { class: "input", on: { change: (e) => { this._agencyMonthKey = e.target.value; this._render(); } } },
+            months.map((m) => el("option", { value: m, selected: m === month }, monthName(m))))),
+        el("div", { class: "agz-kpis" },
+          el("div", { class: "stat" }, el("span", {}, "Appuntamenti"), el("b", {}, String(tot.count))),
+          el("div", { class: "stat" }, el("span", {}, "Totale"), el("b", {}, euro(tot.total))),
+          el("div", { class: "stat" }, el("span", {}, "Commissioni da riconoscere"), el("b", {}, euro(tot.commission))))));
+    }
+    const list = el("div", { class: "agz-list" });
+    if (!agencies.length && !this._agencyDraft) {
+      list.appendChild(el("div", { class: "empty" }, "Nessuna agenzia. «Nuova agenzia» per aggiungerne una, oppure scarica il modello, compilalo e importalo."));
+    }
+    agencies.forEach((agency) => {
+      const m = this._agencyMonth(agency, month);
+      list.appendChild(el("div", { class: `cfg-box agz-card${agency.active === false ? " off" : ""}` },
+        el("div", { class: "agz-top" },
+          agency.logo ? el("img", { class: "agz-logo big", src: agency.logo, alt: agency.name })
+            : el("span", { class: "agz-logo agz-initials big" }, this._initials(agency.name)),
+          el("div", { class: "agz-name" }, el("b", {}, agency.name),
+            el("span", { class: "dim" }, [agency.city, agency.commission_pct ? `commissione ${String(agency.commission_pct).replace(".", ",")}%` : "senza commissione", agency.active === false ? "non attiva" : ""].filter(Boolean).join(" · "))),
+          canEdit ? el("button", { class: "icon-btn", title: "Modifica", on: { click: () => { this._agencyDraft = { ...agency, commission_pct: agency.commission_pct ? String(agency.commission_pct).replace(".", ",") : "" }; this._render(); } } },
+            el("ha-icon", { icon: "mdi:pencil-outline" })) : null,
+          canManage ? el("button", { class: "icon-btn danger", title: "Elimina", on: { click: () => { if (window.confirm(`Eliminare l'agenzia ${agency.name}? Gli appuntamenti restano, senza agenzia.`)) this._call("delete_agency", { agency_id: agency.id }); } } },
+            el("ha-icon", { icon: "mdi:delete-outline" })) : null),
+        el("div", { class: "agz-info" },
+          agency.contact_name ? el("span", {}, el("ha-icon", { icon: "mdi:account-outline" }), agency.contact_name) : null,
+          agency.phone ? el("span", {}, el("ha-icon", { icon: "mdi:phone" }), agency.phone) : null,
+          agency.email ? el("span", {}, el("ha-icon", { icon: "mdi:email-outline" }), agency.email) : null,
+          agency.vat ? el("span", {}, el("ha-icon", { icon: "mdi:file-document-outline" }), `P. IVA ${agency.vat}`) : null),
+        el("div", { class: "agz-stats" }, `${monthName(month)}: `, el("b", {}, `${m.count} ${m.count === 1 ? "appuntamento" : "appuntamenti"}`),
+          ` · ${euro(m.total)}`, agency.commission_pct ? el("span", {}, " · commissione ", el("b", {}, euro(m.commission))) : null),
+        agency.notes ? el("div", { class: "dim small" }, agency.notes) : null));
+    });
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  _agencyForm() {
+    const draft = this._agencyDraft;
+    const input = (key, label, extra = {}) => el("label", { class: "field" }, el("span", {}, label),
+      el("input", { class: "input", value: draft[key] || "", ...extra, on: { input: (e) => { draft[key] = e.target.value; }, keydown: (e) => e.stopPropagation() } }));
+    const logo = draft.logo ? el("img", { class: "agz-logo big", src: draft.logo, alt: "Logo" })
+      : el("span", { class: "agz-logo agz-initials big" }, draft.name ? this._initials(draft.name) : "?");
+    return el("div", { class: "cfg-box agz-form" },
+      el("div", { class: "wizard-head" }, el("h3", {}, draft.id ? `Modifica ${draft.name}` : "Nuova agenzia"),
+        el("button", { class: "icon-btn", title: "Chiudi senza salvare", on: { click: () => { this._agencyDraft = null; this._render(); } } }, el("ha-icon", { icon: "mdi:close" }))),
+      el("div", { class: "agz-top" }, logo,
+        el("button", { class: "btn small", on: { click: () => this._agencyLogoPick() } }, el("ha-icon", { icon: "mdi:image-outline" }), draft.logo ? "Cambia logo" : "Carica il logo"),
+        draft.logo ? el("button", { class: "btn small ghost", on: { click: () => { draft.logo = ""; this._render(); } } }, "Togli") : null),
+      el("div", { class: "field-grid" },
+        input("name", "Nome agenzia"), input("contact_name", "Referente"),
+        input("phone", "Telefono", { type: "tel" }), input("email", "Email", { type: "email" }),
+        input("city", "Città"), input("address", "Indirizzo"),
+        input("vat", "Partita IVA"), input("commission_pct", "Commissione (%)", { inputmode: "decimal", placeholder: "es. 10" })),
+      el("label", { class: "field" }, el("span", {}, "Note"),
+        el("textarea", { class: "input", rows: 2, value: draft.notes || "", on: { input: (e) => { draft.notes = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
+      draft.id ? el("label", { class: "nt-auto" }, el("input", { type: "checkbox", checked: draft.active !== false, on: { change: (e) => { draft.active = e.target.checked; } } }),
+        el("span", {}, "Attiva (si può scegliere nelle nuove prenotazioni)")) : null,
+      el("div", { class: "wizard-nav" }, el("span"),
+        el("button", { class: "btn primary", disabled: this._busy, on: { click: () => this._agencySave() } }, el("ha-icon", { icon: "mdi:check" }), "Salva agenzia")));
+  }
+
+  async _agencySave() {
+    const draft = this._agencyDraft;
+    if (!String(draft.name || "").trim()) { this._message = { kind: "error", text: "Scrivi il nome dell'agenzia." }; this._render(); return; }
+    const payload = {};
+    ["id", "name", "contact_name", "phone", "email", "city", "address", "vat", "notes", "logo"].forEach((k) => { if (draft[k] != null && (k !== "id" || draft[k])) payload[k] = String(draft[k]); });
+    payload.commission_pct = String(draft.commission_pct || "").replace(",", ".").trim() || "";
+    if (draft.id) payload.active = draft.active !== false;
+    try {
+      await this._call("save_agency", payload);
+      this._agencyDraft = null;
+      this._render();
+    } catch (error) { /* message shown */ }
+  }
+
+  /** The logo, made small (at most 200 px) in the browser before it is saved. */
+  _agencyLogoPick() {
+    const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none" });
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 200 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        let data = canvas.toDataURL("image/png");
+        if (data.length > 110000) data = canvas.toDataURL("image/jpeg", 0.85);
+        URL.revokeObjectURL(url);
+        if (this._agencyDraft) this._agencyDraft.logo = data;
+        this._render();
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); this._message = { kind: "error", text: "Immagine non leggibile: usa un PNG o un JPG." }; this._render(); };
+      img.src = url;
+    });
+    (this.shadowRoot || document.body).appendChild(input);
+    input.click();
+  }
+
+  _agencyImportPick() {
+    const input = el("input", { type: "file", accept: ".csv,.txt,.tsv,text/csv,text/plain", style: "display:none" });
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      const buffer = await file.arrayBuffer();
+      let text = new TextDecoder("utf-8").decode(buffer);
+      if (text.includes("\uFFFD")) text = new TextDecoder("windows-1252").decode(buffer);
+      const agencies = agenciesFromCsv(text);
+      this._agencyImport = agencies.length ? { name: file.name, agencies }
+        : { name: file.name, error: "Nel file non ho trovato agenzie: usa il modello (la prima riga con «Nome agenzia», poi un'agenzia per riga) e salvalo come CSV." };
+      this._render();
+    });
+    (this.shadowRoot || document.body).appendChild(input);
+    input.click();
+  }
+
+  async _agencyImportRun() {
+    const job = this._agencyImport;
+    if (!job || !job.agencies || job.running) return;
+    job.running = true;
+    this._render();
+    try {
+      const r = await this._service("import_agencies", { agencies: job.agencies });
+      this._agencyImport = null;
+      await this._loadData();
+      this._message = { kind: "ok", text: `Importate ${r.added || 0} agenzie nuove, ${r.updated || 0} completate, ${r.skipped || 0} saltate (già presenti o con errori).${(r.errors || []).length ? ` ${r.errors.join("; ")}` : ""}` };
+    } catch (error) {
+      job.running = false;
+      job.error = this._friendlyError(error, "Importazione non riuscita.");
+    }
+    this._render();
+  }
+
+  _agencyImportPanel() {
+    const job = this._agencyImport;
+    if (!job) return null;
+    const close = el("button", { class: "btn", disabled: !!job.running, on: { click: () => { this._agencyImport = null; this._render(); } } }, job.agencies ? "Annulla" : "Chiudi");
+    if (!job.agencies) {
+      return el("div", { class: "cfg-box pg-step" },
+        el("div", { class: "pg-step-head" }, el("span", { class: "pg-step-title" }, `Importa «${job.name}»`)),
+        el("div", { class: "pg-sum warn" }, el("ha-icon", { icon: "mdi:alert-outline" }), el("span", {}, job.error)),
+        el("div", { class: "row" }, el("span", { class: "spacer" }), close));
+    }
+    return el("div", { class: "cfg-box pg-step" },
+      el("div", { class: "pg-step-head" }, el("span", { class: "pg-step-title" }, `Importa «${job.name}»`)),
+      el("div", { class: "pg-sum" }, el("ha-icon", { icon: "mdi:storefront-outline" }),
+        el("span", {}, el("b", {}, `${job.agencies.length} agenzie trovate. `), "Un'agenzia già presente (stessa email, o stesso nome e città) non viene duplicata: prende solo i dati che le mancavano. Il logo si aggiunge poi da «Modifica».")),
+      ...job.agencies.slice(0, 5).map((a) => el("div", { class: "dim small" }, [a.name, a.city, a.commission_pct ? `${a.commission_pct}%` : "", a.email].filter(Boolean).join(" · "))),
+      job.agencies.length > 5 ? el("div", { class: "dim small" }, `… e altre ${job.agencies.length - 5}`) : null,
+      job.error ? el("div", { class: "pg-sum warn" }, el("ha-icon", { icon: "mdi:alert-outline" }), el("span", {}, job.error)) : null,
+      el("div", { class: "row" }, el("span", { class: "spacer" }), close,
+        el("button", { class: "btn primary", disabled: !!job.running, on: { click: () => this._agencyImportRun() } },
+          el("ha-icon", { icon: "mdi:file-upload-outline" }), job.running ? "Importazione…" : `Importa ${job.agencies.length} agenzie`)));
+  }
+
+  /** The model: a CSV with the columns and two example rows, for Excel. */
+  _agencyTemplate() {
+    const text = "\uFEFFNome agenzia;Referente;Telefono;Email;Città;Indirizzo;Partita IVA;Commissione %;Note\r\n"
+      + "Sicilia Travel;Laura Greco;0922 123456;info@siciliatravel.it;Agrigento;Via Atenea 10;01234567890;10;Gruppi del weekend\r\n"
+      + "Viaggi del Sole;Marco Bianchi;333 1234567;prenotazioni@viaggidelsole.it;Palermo;;;8;\r\n";
+    const blob = new Blob([text], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "agenzie-modello.csv";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   /** The partner's personal booking link (2.5.0). */
@@ -27484,6 +27776,30 @@ class SpaBookingCard extends HTMLElement {
       .ticket-meta ha-icon { --mdc-icon-size: 14px; }
       .ticket-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
       .abb-items { display: flex; flex-direction: column; gap: 6px; }
+      .agz-logo { flex: none; border-radius: 6px; object-fit: contain; background: #fff; border: 1px solid var(--sb-line); box-sizing: border-box; }
+      .agz-initials { display: inline-flex; align-items: center; justify-content: center; font-weight: 800;
+        background: color-mix(in srgb, #7c3aed 14%, transparent); color: #6d28d9; border-color: transparent; }
+      .agz-logo.big { width: 56px; height: 56px; font-size: 18px; border-radius: 12px; }
+      .ag-ev.has-agz { flex-direction: row; align-items: center; justify-content: flex-start; gap: 7px; }
+      .ag-ev .ag-ev-text { display: flex; flex-direction: column; min-width: 0; color: inherit; overflow: hidden; }
+      .ag-ev .agz-initials, .ag-next .agz-initials { color: #6d28d9; }
+      .ag-ev .ag-ev-text > b, .ag-ev .ag-ev-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ag-card-body .agz-logo { vertical-align: -4px; margin-right: 5px; }
+      .agz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+      .agz-card { display: flex; flex-direction: column; gap: 8px; }
+      .agz-card.off { opacity: .6; }
+      .agz-top { display: flex; align-items: center; gap: 12px; }
+      .agz-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .agz-info { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--secondary-text-color); }
+      .agz-info span { display: inline-flex; align-items: center; gap: 4px; }
+      .agz-info ha-icon { --mdc-icon-size: 15px; }
+      .agz-stats { font-size: 13px; padding-top: 6px; border-top: 1px solid var(--sb-line); }
+      .cfg-box.agz-month { display: flex; flex-direction: row; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: flex-start; }
+      .agz-month > .field { flex: 0 0 220px; margin: 0; }
+      .agz-kpis { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 auto; justify-content: flex-start; }
+      .agz-kpis .stat { display: flex; flex-direction: column; padding: 8px 14px; border-radius: 10px; background: var(--sb-soft); min-width: 150px; }
+      .agz-kpis .stat span { font-size: 12px; color: var(--secondary-text-color); }
+      .agz-kpis .stat b { font-size: 18px; }
       .abb-item-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
       .abb-bar { height: 6px; border-radius: 3px; background: var(--sb-soft); overflow: hidden; }
       .abb-bar span { display: block; height: 100%; background: var(--sb-accent, var(--primary-color)); }

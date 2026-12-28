@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    KEY_AGENCIES,
     DEFAULT_SUBSCRIPTION_EXPIRY_DAYS,
     DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE,
     DEFAULT_SUBSCRIPTION_SOLD_MESSAGE,
@@ -2052,6 +2053,8 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         # 3.34.0: the subscription paying this appointment, and the price it
         # had before (given back when the subscription is taken off).
         "subscription_id": str(raw.get("subscription_id") or ""),
+        # 3.36.0: the agency that sent this guest.
+        "agency_id": str(raw.get("agency_id") or "").strip(),
         "subscription_price_before": _norm_price_opt(raw.get("subscription_price_before")),
         # The review request is sent once, a few hours after the appointment is
         # over. One flag per appointment: a guest with two treatments the same
@@ -2346,6 +2349,7 @@ def _normalise(raw: dict[str, Any]) -> dict[str, Any]:
         ],
         KEY_REQUESTS: [_norm_request(r) for r in raw.get(KEY_REQUESTS) or []],
         KEY_SUBSCRIPTIONS: [_norm_subscription(r) for r in raw.get(KEY_SUBSCRIPTIONS) or [] if isinstance(r, dict)],
+        KEY_AGENCIES: [_norm_agency(r) for r in raw.get(KEY_AGENCIES) or [] if isinstance(r, dict)],
         KEY_PARTNERS: [_norm_partner(p) for p in raw.get(KEY_PARTNERS) or []],
         KEY_SITE_CONTACTS: [norm_contact(c) for c in raw.get(KEY_SITE_CONTACTS) or [] if isinstance(c, dict)],
         KEY_SETTINGS: _norm_settings(raw.get(KEY_SETTINGS) or {}),
@@ -2416,6 +2420,7 @@ def default_data(operator_names: list[str] | None = None) -> dict[str, Any]:
         KEY_VOUCHERS: [],
         KEY_PROMO_VOUCHERS: [],
         KEY_SUBSCRIPTIONS: [],
+        KEY_AGENCIES: [],
         KEY_PARTNERS: [],
         KEY_SITE_CONTACTS: [],
         KEY_SETTINGS: default_settings(),
@@ -2728,4 +2733,28 @@ def _norm_subscription(raw: dict[str, Any]) -> dict[str, Any]:
         "sold_sent_at": str(raw.get("sold_sent_at") or ""),
         "expiry_reminded_at": str(raw.get("expiry_reminded_at") or ""),
         "edits": [e for e in raw.get("edits") or [] if isinstance(e, dict)][-20:],
+    }
+
+
+def _norm_agency(raw: dict[str, Any]) -> dict[str, Any]:
+    """An agency that sends guests (3.36.0)."""
+    try:
+        pct = round(min(100.0, max(0.0, float(raw.get("commission_pct") or 0))), 2)
+    except (TypeError, ValueError):
+        pct = 0.0
+    logo = str(raw.get("logo") or "")
+    return {
+        "id": str(raw.get("id") or _new_id("agz")),
+        "name": str(raw.get("name") or "").strip()[:120],
+        "contact_name": str(raw.get("contact_name") or "").strip()[:120],
+        "phone": str(raw.get("phone") or "").strip()[:40],
+        "email": str(raw.get("email") or "").strip().lower()[:160],
+        "city": str(raw.get("city") or "").strip()[:80],
+        "address": str(raw.get("address") or "").strip()[:200],
+        "vat": str(raw.get("vat") or "").strip()[:40],
+        "commission_pct": pct,
+        "logo": logo if logo.startswith("data:image/") and len(logo) <= 120_000 else "",
+        "notes": str(raw.get("notes") or "")[:1000],
+        "active": bool(raw.get("active", True)),
+        "created_at": str(raw.get("created_at") or ""),
     }

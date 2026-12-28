@@ -67,6 +67,8 @@ VOUCHER_VALID_MONTHS: Final = 6
 KEY_PROMO_VOUCHERS: Final = "promo_vouchers"
 #: 3.34.0: the subscriptions («abbonamenti»): personal, N entries per treatment.
 KEY_SUBSCRIPTIONS: Final = "subscriptions"
+#: 3.36.0: the agencies that send guests, with logo and commission.
+KEY_AGENCIES: Final = "agencies"
 SUBSCRIPTION_CODE_PREFIX: Final = "ABB-"
 #: Days before the expiry of a subscription with entries left for its reminder.
 DEFAULT_SUBSCRIPTION_EXPIRY_DAYS: Final = 30
