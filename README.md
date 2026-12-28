@@ -117,6 +117,12 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.36.2** — (basta ricaricare la pagina)
+  - **Nuovo abbonamento: il PIN**: se mancava un dato (nome, telefono,
+    trattamento), «Crea abbonamento» lo diceva solo in cima alla pagina, fuori
+    vista, e il PIN non veniva chiesto. Ora il dato mancante compare accanto al
+    pulsante, e una volta completato «Crea abbonamento» chiede il PIN.
+
 - **v3.36.1** — (basta ricaricare la pagina)
   - **Agenzie e abbonamenti ora compaiono**: venivano salvati, ma la card non
     li leggeva quando caricava i dati, quindi le liste restavano vuote.

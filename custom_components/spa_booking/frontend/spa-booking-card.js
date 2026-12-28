@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.36.1";
+const CARD_VERSION = "3.36.2";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -12150,7 +12150,11 @@ class SpaBookingCard extends HTMLElement {
     box.appendChild(el("label", { class: "nt-auto" },
       el("input", { type: "checkbox", checked: draft.send !== false, on: { change: (e) => { draft.send = e.target.checked; } } }),
       el("span", {}, "Invialo subito su WhatsApp al titolare")));
-    box.appendChild(el("div", { class: "wizard-nav" }, el("span"),
+    // 3.36.2: what is missing shows here, by the button (the message at the
+    // top of the page was out of sight, and the PIN seemed never asked).
+    box.appendChild(el("div", { class: "wizard-nav" },
+      draft.problem ? el("div", { class: "pg-sum warn abb-problem", role: "alert" }, el("ha-icon", { icon: "mdi:alert-outline" }),
+        el("span", {}, `${draft.problem} Poi premi di nuovo «Crea abbonamento»: ti chiederò il PIN.`)) : el("span", { class: "dim small" }, "Alla fine ti chiederò il PIN: l'abbonamento resta firmato con il tuo nome."),
       el("button", { class: "btn primary", disabled: this._busy, on: { click: () => this._subCreate() } },
         el("ha-icon", { icon: "mdi:draw-pen" }), "Crea abbonamento")));
     return box;
@@ -12169,7 +12173,8 @@ class SpaBookingCard extends HTMLElement {
 
   _subCreate() {
     const problem = this._subProblem(this._subDraft);
-    if (problem) { this._message = { kind: "error", text: problem }; this._render(); return; }
+    this._subDraft.problem = problem;
+    if (problem) { this._render(); return; }
     this._voucherPin = { typed: "", error: "", busy: false, sub: true };
     this._render();
   }
@@ -27814,6 +27819,8 @@ class SpaBookingCard extends HTMLElement {
       .abb-item { align-items: center; }
       .abb-use { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; }
       .abb-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .abb-form .wizard-nav { align-items: center; gap: 12px; }
+      .abb-problem { flex: 1; margin: 0; }
       .send-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--sb-soft); }
       .created-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--sb-radius);
                      background: var(--sb-ok-bg); color: var(--primary-text-color); flex-wrap: wrap; }
