@@ -117,6 +117,14 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.35.0** — (serve il riavvio di Home Assistant)
+  - **Agenda a tutta larghezza sugli schermi grandi**: solo l'Agenda occupa
+    tutta la larghezza. Le ore sono più larghe e si leggono i nomi interi.
+    La striscia dei giorni mantiene la misura dei riquadri e ne mostra di più
+    (da 9 a 14 giorni, secondo lo schermo). La colonna Uscite / Prossimi
+    arrivi passa a 380 pixel. Si spegne in Configurazione › Agenda sugli
+    schermi grandi. Sotto i 1400 pixel e sul telefono non cambia niente.
+
 - **v3.34.1** — (basta ricaricare la pagina)
   - **Scheda Nuovo di nuovo visibile**: con la 3.34.0 la scheda Nuovo (e le
     altre schede con i sotto-menu a barra) restava vuota. Lo stile della barra

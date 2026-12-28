@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.34.1";
+const CARD_VERSION = "3.35.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -4370,7 +4370,10 @@ class SpaBookingCard extends HTMLElement {
     add(topbar, this._tabs());
     root.appendChild(topbar);
 
-    const body = el("div", { class: "wrap" });
+    // 3.35.0: on a big screen the Agenda uses the whole width (option in
+    // Configurazione › Aspetto); the other tabs stay in the column.
+    const full = this._tab === "agenda" && ((this._data && this._data.settings) || {}).agenda_full_width !== false;
+    const body = el("div", { class: full ? "wrap ag-full" : "wrap" });
     add(body, this._updateBanner());
     if (this._message) add(body, this._messageBox());
     if (this._loading && !this._data.appointments.length) {
@@ -16071,6 +16074,7 @@ class SpaBookingCard extends HTMLElement {
         web_show_packages: settings.web_show_packages !== false,
         whatsapp_tab: settings.whatsapp_tab !== false,
         chat_in_cards: settings.chat_in_cards !== false,
+        agenda_full_width: settings.agenda_full_width !== false,
         web_accent: settings.web_accent || "#0a84a8",
         submenu_styles: { nuovo: "vertical", spa: "vertical", config: "vertical", ...(settings.submenu_styles || {}) },
         // Intelligenza artificiale (3.20.0).
@@ -16197,6 +16201,14 @@ class SpaBookingCard extends HTMLElement {
               on: { click: () => { draft.submenu_styles = { ...(draft.submenu_styles || {}), [tab]: id }; changed(); this._render(); } },
             }, name))))))),
         el("div", { class: "dim small" }, "Come si vede il menu interno di ogni scheda sugli schermi stretti; sul computer resta in riga.")),
+      // 3.35.0: the Agenda on big screens.
+      el("div", { class: "cfg-box nt-panel" },
+        el("div", { class: "pg-step-head" }, el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:calendar-week" })),
+          el("span", { class: "pg-step-title" }, "Agenda sugli schermi grandi")),
+        el("label", { class: "nt-auto" }, el("input", { type: "checkbox", checked: draft.agenda_full_width !== false,
+          on: { change: (event) => { draft.agenda_full_width = event.target.checked; changed(); } } }),
+        el("span", {}, "Agenda a tutta larghezza")),
+        el("div", { class: "dim small" }, "Su uno schermo grande l'Agenda occupa tutta la larghezza: le ore sono più larghe e si leggono i nomi interi, la striscia mostra più giorni e la colonna a destra è più larga. Sugli schermi piccoli e sul telefono non cambia niente. Le altre schede restano al centro.")),
       // WhatsApp (3.5.0): the tab in the menu and the chat in the cards.
       el("div", { class: "cfg-box nt-panel" },
         el("div", { class: "pg-step-head" }, el("span", { class: "nt-icon" }, el("ha-icon", { icon: "mdi:whatsapp" })),
@@ -27896,6 +27908,18 @@ class SpaBookingCard extends HTMLElement {
       .ag-views ha-icon { --mdc-icon-size: 16px; }
       .ag-views button { display: inline-flex; align-items: center; gap: 6px; }
       .ag-week-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      /* 3.35.0: the Agenda as wide as the screen; past 1400 px the days keep
+         their size (more of them in the strip) and the side column grows. */
+      .wrap.ag-full { max-width: none; padding-left: 24px; padding-right: 24px; }
+      @container (min-width: 1400px) {
+        .ag-full .ag-main { grid-template-columns: minmax(0, 1fr) 380px; }
+      }
+      @container (min-width: 1400px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 8 * var(--wd-gap)) / 9); } }
+      @container (min-width: 1560px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 9 * var(--wd-gap)) / 10); } }
+      @container (min-width: 1720px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 10 * var(--wd-gap)) / 11); } }
+      @container (min-width: 1880px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 11 * var(--wd-gap)) / 12); } }
+      @container (min-width: 2040px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 12 * var(--wd-gap)) / 13); } }
+      @container (min-width: 2200px) { .ag-full .ag-week { grid-auto-columns: calc((100% - 13 * var(--wd-gap)) / 14); } }
       .ag-week-arrow { flex: none; width: 30px; height: 30px; }
       .ag-week { --wd-gap: 6px; flex: 1; min-width: 0; display: grid; grid-auto-flow: column; gap: var(--wd-gap);
         grid-auto-columns: calc((100% - 6 * var(--wd-gap)) / 7); overflow-x: auto; overscroll-behavior-x: contain;
