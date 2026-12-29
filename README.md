@@ -117,6 +117,14 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.39.0** — (basta ricaricare la pagina)
+  - **PDF dell'abbonamento**: **Anteprima PDF** nel riepilogo del nuovo
+    abbonamento, e **PDF** in ogni abbonamento, da vedere, scaricare o inviare.
+    Il PDF ha titolari, validità, trattamenti con ingressi usati e rimasti, e
+    condizioni. Alla creazione (con «Invialo subito») e con **Invia**, su
+    WhatsApp arriva il messaggio e anche il PDF, a ogni titolare che ha un
+    telefono.
+
 - **v3.38.0** — (serve il riavvio di Home Assistant)
   - **Riepilogo del nuovo abbonamento**: a destra del modulo ci sono il totale
     di ogni trattamento (ingressi × listino, × 2 per la coppia), il totale a

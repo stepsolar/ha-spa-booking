@@ -747,6 +747,16 @@ si cambiano in Configurazione › Notifiche › Abbonamento venduto.
 
 ![Riepilogo del nuovo abbonamento](anteprime/186-abbonamento-riepilogo.png)
 
+**PDF** (3.39). Nel riepilogo, **Anteprima PDF** mostra come sarà
+l'abbonamento prima di crearlo. In ogni abbonamento della lista, **PDF** lo
+apre con gli ingressi usati e quelli rimasti, e da lì lo puoi **Scaricare** o
+**Inviare su WhatsApp**. Quando l'abbonamento è creato con «Invialo subito»,
+e con **Invia**, il titolare riceve su WhatsApp il messaggio e anche il PDF.
+Per la coppia lo ricevono tutte e due le persone che hanno un telefono. Il PDF
+parte con WhatsApp integrato o con WAHA.
+
+![PDF dell'abbonamento](anteprime/187-abbonamento-pdf.png)
+
 Nel filtro **Abbonamenti** ogni abbonamento mostra la barra degli ingressi di
 ogni trattamento («3 di 10 usati · restano 7») e la scadenza. Sotto ci sono i
 pulsanti:
