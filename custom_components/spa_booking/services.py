@@ -495,6 +495,10 @@ CANCEL_APPOINTMENT_SCHEMA = vol.Schema(
         # 2.8.7: the whole party at once, and the message to the guest.
         vol.Optional("whole_group", default=False): cv.boolean,
         vol.Optional("notify_guest", default=False): cv.boolean,
+        # 3.37.0: the masseuses' message, and a massage begun or done that
+        # still counts for them.
+        vol.Optional("notify_operators", default=True): cv.boolean,
+        vol.Optional("count_for_operator", default=False): cv.boolean,
     }
 )
 
@@ -2830,6 +2834,8 @@ async def _async_cancel_appointment(call: ServiceCall) -> ServiceResponse:
     appointment = await coordinator.async_cancel_appointment(
         call.data[ATTR_APPOINTMENT_ID], call.data.get(ATTR_REASON, ""),
         whole_group=call.data.get("whole_group", False),
+        notify_operators=call.data.get("notify_operators", True),
+        count_for_operator=call.data.get("count_for_operator", False),
     )
     ids = appointment.get("cancelled_ids") or [appointment["id"]]
     guest = None

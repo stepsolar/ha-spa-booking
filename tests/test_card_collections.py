@@ -9,7 +9,7 @@ from custom_components.spa_booking import normalize
 
 CARD = Path(__file__).parents[1] / "custom_components/spa_booking/frontend/spa-booking-card.js"
 #: Kept on the server only (or read through their own services).
-SERVER_ONLY = {"history", "audit", "schema_version", "wa_chats", "sync", "deleted", "meta"}
+SERVER_ONLY = {"history", "audit", "schema_version", "wa_chats", "sync", "deleted", "meta", "operator_work"}
 
 
 def test_card_copies_every_collection() -> None:

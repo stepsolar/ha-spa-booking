@@ -69,6 +69,9 @@ KEY_PROMO_VOUCHERS: Final = "promo_vouchers"
 KEY_SUBSCRIPTIONS: Final = "subscriptions"
 #: 3.36.0: the agencies that send guests, with logo and commission.
 KEY_AGENCIES: Final = "agencies"
+#: 3.37.0: massages done or begun, cancelled and then deleted, that still count
+#: for the masseuse (the monthly report reads them).
+KEY_OPERATOR_WORK: Final = "operator_work"
 SUBSCRIPTION_CODE_PREFIX: Final = "ABB-"
 #: Days before the expiry of a subscription with entries left for its reminder.
 DEFAULT_SUBSCRIPTION_EXPIRY_DAYS: Final = 30

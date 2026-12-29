@@ -35,6 +35,7 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    KEY_OPERATOR_WORK,
     DEFAULT_BANK_DETAILS_MESSAGE,
     EVENT_ANSWER_REQUEST,
     OPERATOR_MESSAGE_DEFAULTS,
@@ -7742,8 +7743,21 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
         # the booking is saved, from the card's prompt.
         return payload
 
+    def _massage_started(self, appointment: dict[str, Any]) -> bool:
+        """A massage (with its masseuse) already begun or done (3.37.0)."""
+        if not appointment.get("operator_id"):
+            return False
+        treatment = next((t for t in self.treatments if t["id"] == appointment.get("treatment_id")), None)
+        if treatment is None or not self._treatment_requires_operator(treatment):
+            return False
+        if appointment.get("checked_in"):
+            return True
+        start = dt_util.parse_datetime(str(appointment.get("start") or ""))
+        return bool(start and start <= dt_util.utcnow())
+
     async def async_cancel_appointment(
-        self, appointment_id: str, reason: str = "", whole_group: bool = False
+        self, appointment_id: str, reason: str = "", whole_group: bool = False,
+        notify_operators: bool = True, count_for_operator: bool = False,
     ) -> dict[str, Any]:
         """Cancel an appointment, keeping it in the history.
 
@@ -7764,6 +7778,11 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
                 ]
             now = dt_util.utcnow().isoformat()
             for item in targets:
+                # 3.37.0: a massage begun or done keeps, if asked, counting
+                # for its masseuse.
+                started = self._massage_started(item)
+                item["cancelled_started"] = started
+                item["counted_for_operator"] = bool(started and count_for_operator)
                 item["status"] = STATUS_CANCELLED
                 item["cancel_reason"] = reason
                 item["cancelled_at"] = now
@@ -7773,9 +7792,10 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
         payloads = [self.appointment_payload(item) for item in targets]
         for payload in payloads:
             self.hass.bus.async_fire(EVENT_APPOINTMENT_CANCELLED, payload)
-            await self._async_notify_operator(
-                payload, "Appuntamento annullato", show_operator=False
-            )
+            if notify_operators:
+                await self._async_notify_operator(
+                    payload, "Appuntamento annullato", show_operator=False
+                )
         result = dict(payloads[0])
         result["cancelled_ids"] = [p["id"] for p in payloads]
         return result
@@ -7933,11 +7953,29 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
                 raise ValidationError(
                     "Solo gli appuntamenti annullati possono essere eliminati definitivamente"
                 )
+            # 3.37.0: a massage that counts for the masseuse leaves its line in
+            # her work, so the monthly report keeps it after the deletion.
+            if appointment.get("counted_for_operator") and appointment.get("operator_id"):
+                self._data.setdefault(KEY_OPERATOR_WORK, []).append(self._work_line(appointment))
             self.appointments[:] = [
                 a for a in self.appointments if a["id"] != appointment_id
             ]
             await self._async_save()
         return {"deleted": appointment_id}
+
+    def _work_line(self, appointment: dict[str, Any]) -> dict[str, Any]:
+        """What the monthly report needs of a massage, kept on its own."""
+        payload = self.appointment_payload(appointment)
+        treatment = payload.get("treatment") or {}
+        return {
+            "id": appointment["id"], "operator_id": appointment.get("operator_id") or "",
+            "start": appointment.get("start") or "", "end": appointment.get("end") or "",
+            "date": payload["start_local"][:10], "start_time": payload["start_local"][11:16],
+            "end_time": payload["end_local"][11:16], "duration_min": payload["duration_min"],
+            "treatment": treatment.get("name") or "Trattamento eliminato",
+            "client": payload["client"]["full_name"], "price": treatment.get("price"),
+            "deleted_at": dt_util.utcnow().isoformat(timespec="seconds"),
+        }
 
     async def async_check_in_appointment(
         self, appointment_id: str, checked_in: bool = True
@@ -11331,7 +11369,10 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
 
         items: list[dict[str, Any]] = []
         for appointment in self.appointments:
-            if appointment["status"] != STATUS_CONFIRMED:
+            # 3.37.0: a massage cancelled once begun counts if asked.
+            if appointment["status"] != STATUS_CONFIRMED and not (
+                appointment["status"] == STATUS_CANCELLED and appointment.get("counted_for_operator")
+            ):
                 continue
             start = dt_util.parse_datetime(appointment["start"])
             end = dt_util.parse_datetime(appointment["end"])
@@ -12503,7 +12544,10 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
         unassigned: list[dict[str, Any]] = []
 
         for appointment in self.appointments:
-            if appointment["status"] != STATUS_CONFIRMED:
+            # 3.37.0: a massage cancelled once begun counts if asked.
+            if appointment["status"] != STATUS_CONFIRMED and not (
+                appointment["status"] == STATUS_CANCELLED and appointment.get("counted_for_operator")
+            ):
                 continue
             start = dt_util.parse_datetime(appointment["start"])
             end = dt_util.parse_datetime(appointment["end"])
@@ -12527,6 +12571,14 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
                 groups.setdefault(operator_id, []).append(entry)
             else:
                 unassigned.append(entry)
+        # 3.37.0: and the same massages after they were deleted.
+        for line in self._data.get(KEY_OPERATOR_WORK) or []:
+            start = dt_util.parse_datetime(str(line.get("start") or ""))
+            if start is None or not (start_utc <= start < end_utc) or not line.get("operator_id"):
+                continue
+            entry = {key: line.get(key) for key in ("date", "start_time", "end_time", "duration_min",
+                                                    "treatment", "client", "price")}
+            groups.setdefault(line["operator_id"], []).append(entry)
 
         operators = []
         for operator_id, items in groups.items():
