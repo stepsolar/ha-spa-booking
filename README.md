@@ -117,6 +117,14 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.38.0** — (serve il riavvio di Home Assistant)
+  - **Riepilogo del nuovo abbonamento**: a destra del modulo ci sono il totale
+    di ogni trattamento (ingressi × listino, × 2 per la coppia), il totale a
+    listino e il **prezzo consigliato per 1 anno e per 2 anni**, con il
+    risparmio. Il pulsante **Usa** scrive il prezzo. Se scrivi tu un prezzo,
+    il riepilogo mostra lo sconto reale. Gli sconti consigliati (20% e 10%) si
+    cambiano in Notifiche › Abbonamento venduto.
+
 - **v3.37.0** — (serve il riavvio di Home Assistant)
   - **Annullare un massaggio già iniziato o fatto**: compare un avviso
     («Attenzione: il massaggio … è già iniziato / è già stato fatto»), con tre
