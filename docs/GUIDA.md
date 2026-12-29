@@ -280,6 +280,17 @@ WhatsApp (con il motivo, se lo scrivi). Gli operatori sono sempre avvisati.
 
 ![Annulla](anteprime/70-annulla.png)
 
+Il popup chiede anche se **avvisare le massaggiatrici**. Se il **massaggio è
+già iniziato o fatto** (3.37), cioè l'ora è passata o l'entrata è registrata,
+compare un **avviso** e la domanda in più **«Conteggiarlo alle massaggiatrici
+come massaggio fatto?»**. Le risposte già scelte sono: ospite *no* (era
+presente), massaggiatrici *no* (lo sanno già), conteggio *sì*. Un massaggio
+conteggiato resta nel **resoconto mensile** della massaggiatrice anche se poi
+elimini l'appuntamento annullato: la conferma dell'eliminazione lo ricorda.
+L'avviso vale solo per i massaggi, non per l'ingresso Spa.
+
+![Annullare un massaggio già iniziato](anteprime/185-annulla-massaggio-iniziato.png)
+
 ---
 
 ## 4. Nuovo appuntamento

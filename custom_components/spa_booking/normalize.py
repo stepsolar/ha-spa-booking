@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import menus
 from .const import (
+    KEY_OPERATOR_WORK,
     KEY_AGENCIES,
     DEFAULT_SUBSCRIPTION_EXPIRY_DAYS,
     DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE,
@@ -2055,6 +2056,10 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         "subscription_id": str(raw.get("subscription_id") or ""),
         # 3.36.0: the agency that sent this guest.
         "agency_id": str(raw.get("agency_id") or "").strip(),
+        # 3.37.0: a massage cancelled once begun or done that still counts for
+        # the masseuse (monthly report).
+        "counted_for_operator": bool(raw.get("counted_for_operator")),
+        "cancelled_started": bool(raw.get("cancelled_started")),
         "subscription_price_before": _norm_price_opt(raw.get("subscription_price_before")),
         # The review request is sent once, a few hours after the appointment is
         # over. One flag per appointment: a guest with two treatments the same
@@ -2350,6 +2355,7 @@ def _normalise(raw: dict[str, Any]) -> dict[str, Any]:
         KEY_REQUESTS: [_norm_request(r) for r in raw.get(KEY_REQUESTS) or []],
         KEY_SUBSCRIPTIONS: [_norm_subscription(r) for r in raw.get(KEY_SUBSCRIPTIONS) or [] if isinstance(r, dict)],
         KEY_AGENCIES: [_norm_agency(r) for r in raw.get(KEY_AGENCIES) or [] if isinstance(r, dict)],
+        KEY_OPERATOR_WORK: [dict(r) for r in raw.get(KEY_OPERATOR_WORK) or [] if isinstance(r, dict)][-5000:],
         KEY_PARTNERS: [_norm_partner(p) for p in raw.get(KEY_PARTNERS) or []],
         KEY_SITE_CONTACTS: [norm_contact(c) for c in raw.get(KEY_SITE_CONTACTS) or [] if isinstance(c, dict)],
         KEY_SETTINGS: _norm_settings(raw.get(KEY_SETTINGS) or {}),
@@ -2421,6 +2427,7 @@ def default_data(operator_names: list[str] | None = None) -> dict[str, Any]:
         KEY_PROMO_VOUCHERS: [],
         KEY_SUBSCRIPTIONS: [],
         KEY_AGENCIES: [],
+        KEY_OPERATOR_WORK: [],
         KEY_PARTNERS: [],
         KEY_SITE_CONTACTS: [],
         KEY_SETTINGS: default_settings(),

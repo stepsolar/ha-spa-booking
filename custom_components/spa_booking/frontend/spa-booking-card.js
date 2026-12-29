@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.36.2";
+const CARD_VERSION = "3.37.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -7021,8 +7021,29 @@ class SpaBookingCard extends HTMLElement {
       whole: group.length > 1 ? null : false,
       notify: phone ? null : false,
       phone,
+      notifyOps: true,
+      count: true,
     };
+    // 3.37.0: a massage already begun or done: the guest was here and the
+    // masseuse knows, so by default nobody is told and it still counts.
+    if (this._startedMassages(appointment, group).length) {
+      this._cancelPopup.notify = false;
+      this._cancelPopup.notifyOps = false;
+    }
     this._render();
+  }
+
+  /** The massages, among those to cancel, already begun or done (3.37.0). */
+  _startedMassages(appointment, group, whole) {
+    const list = whole ? group : [appointment];
+    const now = new Date();
+    return list.filter((a) => {
+      if (!a.operator_id || a.status === "cancelled") return false;
+      const treatment = this._lookup.treatment.get(a.treatment_id);
+      if (!treatment || !this._treatmentRequiresOperator(treatment)) return false;
+      const start = parseDate(a.start);
+      return a.checked_in || (start && start <= now);
+    });
   }
 
   async _doCancel() {
@@ -7038,6 +7059,8 @@ class SpaBookingCard extends HTMLElement {
       const result = await this._call("cancel_appointment", {
         appointment_id: draft.appointment.id, reason: draft.reason || "",
         whole_group: !!draft.whole, notify_guest: !!draft.notify,
+        notify_operators: draft.notifyOps !== false,
+        count_for_operator: !!draft.count && this._startedMassages(draft.appointment, draft.group, draft.whole).length > 0,
       });
       const count = ((result && result.cancelled_ids) || []).length || 1;
       const guest = result && result.guest;
@@ -7112,11 +7135,18 @@ class SpaBookingCard extends HTMLElement {
       on: { click: () => { draft[key] = value; this._render(); } },
     }, el("span", { class: "cx-dot" }), el("span", { class: "cx-text" }, el("b", {}, title), sub ? el("span", { class: "dim small" }, sub) : null))));
     const others = draft.group.filter((a) => a.id !== appt.id);
+    const started = this._startedMassages(appt, draft.group, draft.whole);
+    const opNames = [...new Set(started.map((a) => this._operatorName(a)).filter(Boolean))].join(", ");
     const sheet = el("div", { class: "detail-sheet cx-sheet" },
       el("h3", {}, el("ha-icon", { icon: "mdi:calendar-remove", style: "color:var(--error-color,#c62828)" }), " Annulla appuntamento"),
       el("div", { class: "cx-what" },
         el("b", {}, this._clientName(appt)), ` · ${this._treatmentName(appt)}`,
         start ? el("div", { class: "dim small" }, `${longDay(start)} alle ${timeOf(start)}${appt.code ? ` · ${appt.code}` : ""}`) : null),
+      // 3.37.0: the massage is already begun or done.
+      started.length ? el("div", { class: "pg-sum warn cx-started", role: "alert" }, el("ha-icon", { icon: "mdi:alert-outline" }),
+        el("span", {}, el("b", {}, "Attenzione: "), started.length === 1
+          ? `«${this._treatmentName(started[0])}»${opNames ? ` con ${opNames}` : ""} delle ${timeOf(parseDate(started[0].start))} ${started[0].checked_in ? "è già stato fatto o è in corso (entrata registrata)" : "è già iniziato"}. Vuoi davvero annullarlo?`
+          : `${started.length} massaggi${opNames ? ` (${opNames})` : ""} sono già iniziati o fatti. Vuoi davvero annullarli?`)) : null,
       draft.group.length > 1 ? el("div", { class: "field" }, el("span", {}, `La prenotazione è per ${draft.group.length} persone. Cosa annulli?`),
         choice("whole", [
           [false, "Solo questo appuntamento", others.length === 1 ? "L'altro resta prenotato" : `Gli altri ${others.length} restano prenotati`],
@@ -7127,6 +7157,16 @@ class SpaBookingCard extends HTMLElement {
           [true, "Sì, invia il messaggio di annullamento", `Su WhatsApp a ${draft.phone}`],
           [false, "No, non inviare nulla", ""],
         ]) : el("div", { class: "dim small" }, "Il cliente non ha un numero: nessun messaggio.")),
+      el("div", { class: "field" }, el("span", {}, "Avvisare le massaggiatrici?"),
+        choice("notifyOps", [
+          [true, "Sì, invia il messaggio di annullamento", "Alle massaggiatrici degli appuntamenti annullati"],
+          [false, "No, non inviare nulla", started.length ? "Lo sanno già" : ""],
+        ])),
+      started.length ? el("div", { class: "field" }, el("span", {}, "Conteggiarlo alle massaggiatrici come massaggio fatto?"),
+        choice("count", [
+          [true, "Sì, conta come massaggio fatto", "Resta nel resoconto mensile anche se poi elimini l'appuntamento"],
+          [false, "No, non conteggiarlo", ""],
+        ])) : null,
       el("label", { class: "field" }, el("span", {}, "Motivo (facoltativo, resta nello storico)"),
         el("input", { class: "input", value: draft.reason || "", placeholder: "es. maltempo, malessere…",
           on: { input: (event) => { draft.reason = event.target.value; }, keydown: (event) => event.stopPropagation() } })),
@@ -7143,7 +7183,9 @@ class SpaBookingCard extends HTMLElement {
 
   async _confirmDeleteAppointment(appointment) {
     const label = `${this._clientName(appointment)} — ${this._treatmentName(appointment)}`;
-    if (!window.confirm(`Eliminare definitivamente l'appuntamento annullato di ${label}?\n\nNon potrà più essere recuperato.`)) {
+    const counted = appointment.counted_for_operator
+      ? `\n\nIl massaggio resta conteggiato a ${this._operatorName(appointment) || "la massaggiatrice"} nel resoconto mensile.` : "";
+    if (!window.confirm(`Eliminare definitivamente l'appuntamento annullato di ${label}?\n\nNon potrà più essere recuperato.${counted}`)) {
       return;
     }
     try {

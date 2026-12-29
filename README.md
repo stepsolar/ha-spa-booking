@@ -117,6 +117,17 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.37.0** — (serve il riavvio di Home Assistant)
+  - **Annullare un massaggio già iniziato o fatto**: compare un avviso
+    («Attenzione: il massaggio … è già iniziato / è già stato fatto»), con tre
+    scelte: avvisare l'ospite (di partenza no), avvisare le massaggiatrici
+    (di partenza no) e **conteggiarlo alle massaggiatrici** come massaggio
+    fatto (di partenza sì). Un massaggio conteggiato resta nel resoconto
+    mensile anche se poi elimini l'appuntamento. Solo per i massaggi, non per
+    l'ingresso Spa.
+  - Anche per gli altri annullamenti ora si può scegliere se avvisare le
+    massaggiatrici (prima partiva sempre il messaggio).
+
 - **v3.36.2** — (basta ricaricare la pagina)
   - **Nuovo abbonamento: il PIN**: se mancava un dato (nome, telefono,
     trattamento), «Crea abbonamento» lo diceva solo in cima alla pagina, fuori
