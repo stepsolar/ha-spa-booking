@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.38.0";
+const CARD_VERSION = "3.39.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -1534,6 +1534,107 @@ const buildPdf = ({ title, subtitle, summary = [], columns, rows, footer = "" })
   });
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
   objects[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n%âãÏÓ\n";
+  const offsets = [];
+  objects.forEach((body, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const bytes = new Uint8Array(out.length);
+  for (let i = 0; i < out.length; i += 1) bytes[i] = out.charCodeAt(i) & 0xFF;
+  return new Blob([bytes], { type: "application/pdf" });
+};
+
+/**
+ * 3.39.0: the subscription as an A5 PDF, to look at, save and send on
+ * WhatsApp. ``data`` = { code, couple, holders, items: [{name, total, used,
+ * left}], valid_from, expires_on, price, created_by_name, spa, accent }.
+ */
+const buildSubscriptionPdf = (data) => {
+  const W = 420;
+  const H = 595;
+  const M = 32;
+  const ops = [];
+  const hex = /^#?([0-9a-f]{6})$/i.exec(String(data.accent || ""));
+  const rgb = hex ? [0, 2, 4].map((i) => (parseInt(hex[1].slice(i, i + 2), 16) / 255).toFixed(3)).join(" ") : "0.055 0.455 0.565";
+  const text = (value, x, y, size, { bold = false, color = "0.13 0.13 0.13", align = "left" } = {}) => {
+    const v = String(value == null ? "" : value);
+    const lx = align === "right" ? x - pdfWidth(v, size, bold) : align === "center" ? x - pdfWidth(v, size, bold) / 2 : x;
+    ops.push(`BT ${color} rg /${bold ? "F2" : "F1"} ${size} Tf ${lx.toFixed(1)} ${y.toFixed(1)} Td ${pdfString(v)} Tj ET`);
+  };
+  const rect = (x, y, w, h, fill) => ops.push(`${fill} rg ${x} ${y} ${w} ${h} re f`);
+  const line = (x1, y1, x2, y2, color = "0.85 0.85 0.85") => ops.push(`${color} RG 0.8 w ${x1} ${y1} m ${x2} ${y2} l S`);
+  const wrap = (value, width, size) => {
+    const words = String(value).split(/\s+/);
+    const lines = [];
+    let current = "";
+    words.forEach((word) => {
+      const next = current ? `${current} ${word}` : word;
+      if (pdfWidth(next, size) > width && current) { lines.push(current); current = word; } else current = next;
+    });
+    if (current) lines.push(current);
+    return lines;
+  };
+  const day = (v) => (v && v.length >= 10 ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : "—");
+  rect(0, H - 118, W, 118, rgb);
+  text(data.spa || "Il Marchese Hotel & Spa", M, H - 42, 12, { color: "1 1 1" });
+  text(data.couple ? "ABBONAMENTO DI COPPIA" : "ABBONAMENTO", M, H - 74, 22, { bold: true, color: "1 1 1" });
+  text(data.code || "", M, H - 100, 14, { bold: true, color: "1 1 1" });
+  let y = H - 150;
+  text(data.couple ? "Titolari" : "Titolare", M, y, 9, { color: "0.45 0.45 0.45" });
+  y -= 18;
+  text((data.holders || []).join(" e ") || "—", M, y, 15, { bold: true });
+  y -= 16;
+  text(data.couple ? "Valido solo per le due persone indicate, insieme. Non cedibile a terzi."
+    : "Personale e non cedibile a terzi.", M, y, 9.5, { color: "0.35 0.35 0.35" });
+  y -= 30;
+  text("Valido dal", M, y, 9, { color: "0.45 0.45 0.45" });
+  text("al", M + 150, y, 9, { color: "0.45 0.45 0.45" });
+  y -= 16;
+  text(day(data.valid_from), M, y, 13, { bold: true });
+  text(day(data.expires_on), M + 150, y, 13, { bold: true });
+  y -= 34;
+  const cols = [M, W - M - 150, W - M - 80, W - M];
+  rect(M, y - 6, W - 2 * M, 20, "0.95 0.96 0.97");
+  text("Trattamento", cols[0] + 6, y, 9, { bold: true });
+  text("Ingressi", cols[1] + 30, y, 9, { bold: true, align: "right" });
+  text("Usati", cols[2] + 20, y, 9, { bold: true, align: "right" });
+  text("Restano", cols[3] - 6, y, 9, { bold: true, align: "right" });
+  y -= 22;
+  (data.items || []).forEach((item) => {
+    text(pdfFit(item.name, cols[1] - cols[0] - 20, 10.5, false), cols[0] + 6, y, 10.5);
+    text(String(item.total), cols[1] + 30, y, 10.5, { align: "right" });
+    text(String(item.used || 0), cols[2] + 20, y, 10.5, { align: "right" });
+    text(String(item.left != null ? item.left : item.total), cols[3] - 6, y, 10.5, { bold: true, align: "right", color: rgb });
+    y -= 8;
+    line(M, y, W - M, y);
+    y -= 16;
+  });
+  if (data.couple) { text("Ogni ingresso vale per le due persone.", M, y, 9, { color: "0.45 0.45 0.45" }); y -= 16; }
+  y -= 14;
+  text("Condizioni", M, y, 10, { bold: true });
+  y -= 15;
+  ["Ogni visita si prenota in anticipo, anche su WhatsApp.",
+    "Un appuntamento non disdetto per tempo conta come ingresso usato.",
+    "Gli ingressi non usati entro la scadenza non sono rimborsabili né prorogabili, salvo accordi con la spa.",
+    "Il titolare può essere invitato a mostrare un documento all'ingresso."].forEach((rule) => {
+    wrap(`• ${rule}`, W - 2 * M, 9).forEach((l) => { text(l, M, y, 9, { color: "0.3 0.3 0.3" }); y -= 12; });
+  });
+  line(M, 70, W - M, 70);
+  text(`Emesso il ${day(data.created_at || "")}${data.created_by_name ? ` da ${data.created_by_name}` : ""}`, M, 54, 8.5, { color: "0.45 0.45 0.45" });
+  if (data.preview) text("ANTEPRIMA", W - M, 54, 8.5, { bold: true, color: "0.8 0.3 0.2", align: "right" });
+  text(data.spa || "Il Marchese Hotel & Spa", W - M, 40, 8.5, { color: "0.45 0.45 0.45", align: "right" });
+  const objects = [];
+  const add = (body) => { objects.push(body); return objects.length; };
+  const catalog = add("");
+  const pagesId = add("");
+  const f1 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  const f2 = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const stream = pdfChars(ops.join("\n"));
+  const content = add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  const page = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${content} 0 R >>`);
+  objects[catalog - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
+  objects[pagesId - 1] = `<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`;
   let out = "%PDF-1.4\n%âãÏÓ\n";
   const offsets = [];
   objects.forEach((body, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });
@@ -4443,6 +4544,7 @@ class SpaBookingCard extends HTMLElement {
     this._detailInline = false;
     if (this._payPopup) add(root, this._renderPayPopup());
     if (this._bankPopup) add(root, this._renderBankPopup());
+    if (this._pdfView) add(root, this._renderPdfView());
     if (this._cancelPopup) add(root, this._renderCancelPopup());
     if (this._loyaltyPopup) add(root, this._renderLoyaltyPopup());
     if (this._gatePopup) add(root, this._renderGatePopup());
@@ -12213,6 +12315,96 @@ class SpaBookingCard extends HTMLElement {
     return box;
   }
 
+  // 3.39.0: the subscription's PDF ------------------------------------
+  _subPdfData(sub, preview = false) {
+    const fig = this._subFigures(sub);
+    const settings = (this._data && this._data.settings) || {};
+    return {
+      code: sub.code || "ABB-……", couple: !!sub.couple,
+      holders: (sub.holders || []).map((h) => h.name).filter(Boolean),
+      items: fig.items.map((i) => ({ name: i.name, total: i.total, used: i.used, left: i.left })),
+      valid_from: sub.valid_from || todayStr(), expires_on: sub.expires_on || "",
+      created_at: sub.created_at || todayStr(), created_by_name: sub.created_by_name || "",
+      spa: "Il Marchese Hotel & Spa", accent: settings.web_accent || "", preview,
+    };
+  }
+
+  /** The draft of the form as a subscription, for the preview. */
+  _subFromDraft(draft) {
+    const start = todayStr();
+    let expires = draft.expires_on;
+    if (draft.months) {
+      const d = new Date(`${start}T12:00:00`);
+      d.setMonth(d.getMonth() + Number(draft.months));
+      expires = d.toISOString().slice(0, 10);
+    }
+    return { code: "", couple: !!draft.couple, holders: draft.holders.slice(0, draft.couple ? 2 : 1).filter((h) => h.name.trim()),
+      items: draft.items.filter((i) => i.treatment_id).map((i) => ({ treatment_id: i.treatment_id, total: parseInt(i.total, 10) || 0 })),
+      uses: [], valid_from: start, expires_on: expires, created_at: start, created_by_name: "" };
+  }
+
+  _subPdfOpen(sub, preview = false) {
+    const blob = buildSubscriptionPdf(this._subPdfData(sub, preview));
+    if (this._pdfView && this._pdfView.url) URL.revokeObjectURL(this._pdfView.url);
+    this._pdfView = { url: URL.createObjectURL(blob), blob, sub: preview ? null : sub,
+      name: `Abbonamento-${sub.code || "anteprima"}.pdf`, title: preview ? "Anteprima dell'abbonamento" : `Abbonamento ${sub.code}` };
+    this._render();
+  }
+
+  async _blobBase64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
+
+  /** The PDF on WhatsApp to every holder with a phone; how many went. */
+  async _subSendPdf(sub) {
+    const data = await this._blobBase64(buildSubscriptionPdf(this._subPdfData(sub)));
+    const phones = [...new Set((sub.holders || []).map((h) => String(h.phone || "").replace(/\s+/g, "")).filter(Boolean))];
+    let sent = 0;
+    for (const phone of phones) {
+      try {
+        await this._service("send_chat_file", { chat_id: phone, data, mimetype: "application/pdf",
+          filename: `Abbonamento-${sub.code}.pdf`, text: `Abbonamento ${sub.code}` });
+        sent += 1;
+      } catch (error) {
+        this._message = { kind: "error", text: `PDF non inviato a ${phone}: ${this._friendlyError(error, "errore")}` };
+      }
+    }
+    return sent;
+  }
+
+  async _subSendAll(sub) {
+    try {
+      await this._service("send_subscription", { subscription_id: sub.id });
+      const pdf = await this._subSendPdf(sub);
+      this._message = { kind: "ok", text: `Abbonamento ${sub.code} inviato su WhatsApp${pdf ? " con il PDF" : " (senza PDF)"}.` };
+    } catch (error) {
+      this._message = { kind: "error", text: this._friendlyError(error, "Invio non riuscito.") };
+    }
+    this._render();
+  }
+
+  _renderPdfView() {
+    const view = this._pdfView;
+    const close = () => { URL.revokeObjectURL(view.url); this._pdfView = null; this._render(); };
+    const sheet = el("div", { class: "detail-sheet pdf-sheet" },
+      el("div", { class: "wizard-head" }, el("h3", {}, el("ha-icon", { icon: "mdi:file-pdf-box" }), ` ${view.title}`),
+        el("button", { class: "icon-btn", title: "Chiudi", on: { click: close } }, el("ha-icon", { icon: "mdi:close" }))),
+      el("iframe", { class: "pdf-frame", src: view.url, title: view.title }),
+      el("div", { class: "row" }, el("span", { class: "spacer" }),
+        el("button", { class: "btn", on: { click: () => saveBlob(view.blob, view.name) } }, el("ha-icon", { icon: "mdi:download" }), "Scarica"),
+        view.sub && (view.sub.holders || []).some((h) => h.phone)
+          ? el("button", { class: "btn wa", disabled: this._busy, on: { click: async () => {
+            const n = await this._subSendPdf(view.sub);
+            if (n) this._message = { kind: "ok", text: `PDF dell'abbonamento ${view.sub.code} inviato su WhatsApp.` };
+            this._render();
+          } } }, el("ha-icon", { icon: "mdi:whatsapp" }), "Invia il PDF su WhatsApp") : null,
+        el("button", { class: "btn", on: { click: close } }, "Chiudi")));
+    return el("div", { class: "detail-backdrop", on: { click: (event) => { if (event.target === event.currentTarget) close(); } } }, sheet);
+  }
+
   /** The list price of what the subscription holds, and the price suggested. */
   _subSummary(draft) {
     const settings = (this._data && this._data.settings) || {};
@@ -12255,6 +12447,8 @@ class SpaBookingCard extends HTMLElement {
         el("span", {}, "Prezzo pagato"), el("b", {}, euro(paid)),
         el("small", {}, off > 0 ? `sconto ${String(off).replace(".", ",")}% sul listino` : off < 0 ? "più del listino" : "prezzo pieno")));
     }
+    aside.appendChild(el("button", { class: "btn small", on: { click: () => this._subPdfOpen(this._subFromDraft(draft), true) } },
+      el("ha-icon", { icon: "mdi:file-pdf-box" }), "Anteprima PDF"));
     aside.appendChild(el("div", { class: "dim small" }, `Sconti consigliati: ${pct1}% per 1 anno, ${pct2}% per 2 anni (si cambiano in Configurazione › Notifiche › Abbonamento venduto).`));
     return aside;
   }
@@ -12297,10 +12491,13 @@ class SpaBookingCard extends HTMLElement {
         pin: pinCode,
       });
       this._voucherPin = null;
+      const sendPdf = draft.send !== false;
       this._subDraft = null;
       await this._loadData();
       const sub = response && response.subscription;
-      this._message = { kind: "ok", text: `Abbonamento ${sub ? sub.code : ""} creato${response && response.sent ? " e inviato su WhatsApp" : ""}.` };
+      // 3.39.0: with the message, the PDF.
+      const pdf = sub && sendPdf && response.sent ? await this._subSendPdf(sub) : 0;
+      this._message = { kind: "ok", text: `Abbonamento ${sub ? sub.code : ""} creato${response && response.sent ? ` e inviato su WhatsApp${pdf ? " con il PDF" : ""}` : ""}.` };
       this._render();
     } catch (error) {
       pin.busy = false;
@@ -12355,9 +12552,11 @@ class SpaBookingCard extends HTMLElement {
     }
     if (this._can("create_voucher") && (sub.holders || []).some((h) => h.phone)) {
       actions.appendChild(el("button", { class: "btn small wa", disabled: this._busy, title: "Invia su WhatsApp l'abbonamento con gli ingressi rimasti",
-        on: { click: () => this._call("send_subscription", { subscription_id: sub.id }) } },
+        on: { click: () => this._subSendAll(sub) } },
         el("ha-icon", { icon: "mdi:whatsapp" }), el("span", { class: "label" }, "Invia")));
     }
+    actions.appendChild(el("button", { class: "btn small", title: "Mostra il PDF dell'abbonamento", on: { click: () => this._subPdfOpen(sub) } },
+      el("ha-icon", { icon: "mdi:file-pdf-box" }), el("span", { class: "label" }, "PDF")));
     const open = this._subHistory === sub.id;
     actions.appendChild(el("button", { class: "btn small", on: { click: () => { this._subHistory = open ? null : sub.id; this._render(); } } },
       el("ha-icon", { icon: "mdi:history" }), el("span", { class: "label" }, `Ingressi (${(sub.uses || []).filter((u) => !u.undone_at).length})`)));
@@ -27918,6 +28117,8 @@ class SpaBookingCard extends HTMLElement {
       .abb-item { align-items: center; }
       .abb-use { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; }
       .abb-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pdf-sheet { width: min(760px, 96vw); max-width: none; }
+      .pdf-frame { width: 100%; height: min(78vh, 900px); border: 1px solid var(--sb-line); border-radius: 10px; background: #fff; }
       .abb-form .wizard-nav { align-items: center; gap: 12px; }
       .abb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
       .abb-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
