@@ -1011,6 +1011,9 @@ def _norm_settings(raw: dict[str, Any]) -> dict[str, Any]:
         or DEFAULT_SUBSCRIPTION_EXPIRY_MESSAGE,
         "subscription_expiry_days": _bounded_int(raw.get("subscription_expiry_days"), DEFAULT_SUBSCRIPTION_EXPIRY_DAYS, 0, 180),
         "subscription_notify": raw.get("subscription_notify") is not False,
+        # 3.38.0: the discounts the new-subscription summary suggests.
+        "subscription_discount_1y": _bounded_int(raw.get("subscription_discount_1y"), 20, 0, 90),
+        "subscription_discount_2y": _bounded_int(raw.get("subscription_discount_2y"), 10, 0, 90),
         # The headline shown after the title of the guest-facing appointment
         # summary. Editable from the notifications tab.
         "guest_header": str(

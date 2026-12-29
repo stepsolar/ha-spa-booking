@@ -1021,6 +1021,8 @@ UPDATE_SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("subscription_expiry_message"): vol.Any(cv.string, None),
         vol.Optional("subscription_expiry_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=180)),
         vol.Optional("subscription_notify"): cv.boolean,
+        vol.Optional("subscription_discount_1y"): vol.All(vol.Coerce(int), vol.Range(min=0, max=90)),
+        vol.Optional("subscription_discount_2y"): vol.All(vol.Coerce(int), vol.Range(min=0, max=90)),
         vol.Optional("deposit_bic"): vol.Any(cv.string, None),
         vol.Optional("deposit_test_phone"): vol.Any(cv.string, None),
         # Guest-facing summary headline (hotel name after the title).

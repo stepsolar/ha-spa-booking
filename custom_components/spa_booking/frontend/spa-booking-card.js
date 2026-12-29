@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.37.0";
+const CARD_VERSION = "3.38.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -167,6 +167,13 @@ const NOTIFY_MESSAGES = [
     when: () => "Alla creazione (o con «Invia»)", auto: () => true,
     description: "Il titolare riceve l'abbonamento: trattamenti e ingressi, scadenza, personale e non cedibile.",
     chips: [["{nome}", "Nome"], ["{codice}", "Codice"], ["{riepilogo}", "Ingressi rimasti"], ["{titolari}", "Titolari"], ["{dal}", "Dal"], ["{scadenza}", "Scadenza"]],
+    // 3.38.0: the discounts suggested in the summary of a new subscription.
+    options: (draft, changed) => [
+      NOTIFY_FIELD("Sconto consigliato per 1 anno (%)", el("input", { class: "input", type: "number", min: 0, max: 90,
+        value: draft.subscription_discount_1y ?? 20, on: { change: (event) => { draft.subscription_discount_1y = Number(event.target.value) || 0; changed(); } } })),
+      NOTIFY_FIELD("Sconto consigliato per 2 anni (%)", el("input", { class: "input", type: "number", min: 0, max: 90,
+        value: draft.subscription_discount_2y ?? 10, on: { change: (event) => { draft.subscription_discount_2y = Number(event.target.value) || 0; changed(); } } })),
+    ],
   },
   {
     id: "subscription_use", group: "Abbonamenti", icon: "mdi:ticket-confirmation-outline",
@@ -345,7 +352,7 @@ const NOTIFY_SAVE_KEYS = [
   "deposit_message", "deposit_intestatario", "deposit_iban", "summary_message", "guest_header",
   "bank_details_message", "deposit_bic",
   "subscription_sold_message", "subscription_use_message", "subscription_expiry_message",
-  "subscription_expiry_days", "subscription_notify",
+  "subscription_expiry_days", "subscription_notify", "subscription_discount_1y", "subscription_discount_2y",
   "appointment_reminder_message", "appointment_reminder_auto", "appointment_reminder_hours",
   "cancel_message", "change_message",
   "move_proposal_message",
@@ -12165,11 +12172,11 @@ class SpaBookingCard extends HTMLElement {
     const rows = el("div", { class: "stack" });
     draft.items.forEach((item, index) => {
       rows.appendChild(el("div", { class: "abb-row abb-item" },
-        el("select", { class: "input grow", on: { change: (e) => { item.treatment_id = e.target.value; } } },
+        el("select", { class: "input grow", on: { change: (e) => { item.treatment_id = e.target.value; redraw(); } } },
           el("option", { value: "", selected: !item.treatment_id }, "Scegli il trattamento…"),
           treatments.map((t) => el("option", { value: t.id, selected: item.treatment_id === t.id }, t.name))),
         el("input", { class: "input abb-total", type: "number", min: 1, max: 999, value: item.total,
-          title: "Ingressi", on: { input: (e) => { item.total = e.target.value; }, keydown: (e) => e.stopPropagation() } }),
+          title: "Ingressi", on: { input: (e) => { item.total = e.target.value; }, change: () => redraw(), keydown: (e) => e.stopPropagation() } }),
         el("span", { class: "dim" }, "ingressi"),
         draft.items.length > 1 ? el("button", { class: "icon-btn", title: "Togli", on: { click: () => { draft.items.splice(index, 1); redraw(); } } },
           el("ha-icon", { icon: "mdi:close" })) : null));
@@ -12186,7 +12193,7 @@ class SpaBookingCard extends HTMLElement {
     box.appendChild(el("div", { class: "abb-row" },
       el("label", { class: "field" }, el("span", {}, "Prezzo pagato (€)"),
         el("input", { class: "input", type: "text", inputmode: "decimal", value: draft.price, placeholder: "0,00",
-          on: { input: (e) => { draft.price = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
+          on: { input: (e) => { draft.price = e.target.value; }, change: () => redraw(), keydown: (e) => e.stopPropagation() } })),
       el("label", { class: "field grow" }, el("span", {}, "Note (solo per noi)"),
         el("input", { class: "input", value: draft.notes, on: { input: (e) => { draft.notes = e.target.value; }, keydown: (e) => e.stopPropagation() } }))));
     box.appendChild(el("label", { class: "nt-auto" },
@@ -12199,7 +12206,57 @@ class SpaBookingCard extends HTMLElement {
         el("span", {}, `${draft.problem} Poi premi di nuovo «Crea abbonamento»: ti chiederò il PIN.`)) : el("span", { class: "dim small" }, "Alla fine ti chiederò il PIN: l'abbonamento resta firmato con il tuo nome."),
       el("button", { class: "btn primary", disabled: this._busy, on: { click: () => this._subCreate() } },
         el("ha-icon", { icon: "mdi:draw-pen" }), "Crea abbonamento")));
+    // 3.38.0: the summary on the right (under the form on a narrow screen).
+    const main = el("div", { class: "abb-main" });
+    while (box.children.length > 1) main.appendChild(box.children[1]);
+    box.appendChild(el("div", { class: "abb-layout" }, main, this._subSummary(draft)));
     return box;
+  }
+
+  /** The list price of what the subscription holds, and the price suggested. */
+  _subSummary(draft) {
+    const settings = (this._data && this._data.settings) || {};
+    const pct1 = Number(settings.subscription_discount_1y ?? 20) || 0;
+    const pct2 = Number(settings.subscription_discount_2y ?? 10) || 0;
+    const people = draft.couple ? 2 : 1;
+    const lines = draft.items.filter((i) => i.treatment_id).map((item) => {
+      const t = this._lookup.treatment.get(item.treatment_id) || {};
+      const unit = Number(t.price) || 0;
+      const count = Math.max(0, parseInt(item.total, 10) || 0);
+      return { name: t.name || "Trattamento", unit, count, total: Math.round(unit * count * people * 100) / 100 };
+    });
+    const total = lines.reduce((sum, l) => sum + l.total, 0);
+    const offer = (pct) => Math.round(total * (100 - pct)) / 100;
+    const paid = parseFloat(String(draft.price || "").replace(",", "."));
+    const use = (months, pct) => { draft.months = months; draft.price = String(offer(pct)).replace(".", ","); this._render(); };
+    const aside = el("aside", { class: "abb-summary" }, el("h4", {}, el("ha-icon", { icon: "mdi:receipt-text-outline" }), "Riepilogo"));
+    const holders = draft.holders.slice(0, draft.couple ? 2 : 1).map((h) => h.name.trim()).filter(Boolean);
+    aside.appendChild(el("div", { class: "abb-sum-who" }, el("b", {}, holders.join(" e ") || (draft.couple ? "Due persone" : "Titolare")),
+      el("span", { class: "dim" }, draft.couple ? " · di coppia" : " · personale")));
+    if (!lines.length) {
+      aside.appendChild(el("div", { class: "dim small" }, "Scegli i trattamenti: qui vedi il valore a listino e il prezzo consigliato."));
+      return aside;
+    }
+    aside.appendChild(el("div", { class: "abb-sum-lines" }, lines.map((l) => el("div", { class: "abb-sum-line" },
+      el("span", {}, el("b", {}, l.name), el("small", { class: "dim" }, `${l.count} ingressi × ${euro(l.unit)}${people > 1 ? " × 2 persone" : ""}`)),
+      el("b", {}, euro(l.total))))));
+    aside.appendChild(el("div", { class: "abb-sum-total" }, el("span", {}, "Totale a listino"), el("b", {}, euro(total))));
+    aside.appendChild(el("div", { class: "abb-sum-sub" }, "Prezzo consigliato"));
+    [[12, "1 anno", pct1], [24, "2 anni", pct2]].forEach(([months, label, pct]) => {
+      const on = (draft.months || 0) === months;
+      aside.appendChild(el("div", { class: `abb-offer${on ? " on" : ""}` },
+        el("span", {}, el("b", {}, label), el("small", { class: "dim" }, `sconto ${pct}% · risparmio ${euro(Math.round(total * pct) / 100)}`)),
+        el("span", { class: "abb-offer-price" }, euro(offer(pct))),
+        el("button", { class: "btn small", on: { click: () => use(months, pct) } }, "Usa")));
+    });
+    if (paid > 0 && total > 0) {
+      const off = Math.round((1 - paid / total) * 1000) / 10;
+      aside.appendChild(el("div", { class: `abb-sum-paid${off < 0 ? " warn" : ""}` },
+        el("span", {}, "Prezzo pagato"), el("b", {}, euro(paid)),
+        el("small", {}, off > 0 ? `sconto ${String(off).replace(".", ",")}% sul listino` : off < 0 ? "più del listino" : "prezzo pieno")));
+    }
+    aside.appendChild(el("div", { class: "dim small" }, `Sconti consigliati: ${pct1}% per 1 anno, ${pct2}% per 2 anni (si cambiano in Configurazione › Notifiche › Abbonamento venduto).`));
+    return aside;
   }
 
   _subProblem(draft) {
@@ -27862,6 +27919,25 @@ class SpaBookingCard extends HTMLElement {
       .abb-use { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; }
       .abb-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
       .abb-form .wizard-nav { align-items: center; gap: 12px; }
+      .abb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+      .abb-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+      .abb-summary { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 10px; padding: 14px;
+        border-radius: 12px; background: var(--sb-soft); border: 1px solid var(--sb-line); }
+      .abb-summary h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 15px; }
+      .abb-sum-lines { display: flex; flex-direction: column; gap: 8px; }
+      .abb-sum-line { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+      .abb-sum-line > span, .abb-offer > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+      .abb-sum-total { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--sb-line); font-size: 15px; }
+      .abb-sum-sub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--secondary-text-color); }
+      .abb-offer { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 10px;
+        border-radius: 10px; background: var(--card-background-color, #fff); border: 1px solid var(--sb-line); }
+      .abb-offer.on { border-color: var(--sb-accent, var(--primary-color)); }
+      .abb-offer-price { font-weight: 800; font-size: 16px; }
+      .abb-sum-paid { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 10px;
+        background: color-mix(in srgb, #16a34a 10%, transparent); }
+      .abb-sum-paid small { grid-column: 1 / -1; color: var(--secondary-text-color); }
+      .abb-sum-paid.warn { background: color-mix(in srgb, #f59e0b 14%, transparent); }
+      @container (max-width: 860px) { .abb-layout { grid-template-columns: 1fr; } .abb-summary { position: static; } }
       .abb-problem { flex: 1; margin: 0; }
       .send-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--sb-soft); }
       .created-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--sb-radius);

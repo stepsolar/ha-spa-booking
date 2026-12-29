@@ -140,6 +140,6 @@ def test_every_notification_setting_the_card_saves_is_accepted() -> None:
         "op_day_enabled": True, "op_day_when": "eve", "op_day_notes": True, "op_day_spa": False, "op_day_skip": ["op_1"],
         "request_reminder_enabled": True, "request_reminder_first_min": 30, "request_reminder_every_hours": 24,
         "request_deadline_hours": 24, "request_reminder_last_hours": 3,
-        "subscription_expiry_days": 30, "subscription_notify": True,
+        "subscription_expiry_days": 30, "subscription_notify": True, "subscription_discount_1y": 20, "subscription_discount_2y": 10,
     })
     services.UPDATE_SETTINGS_SCHEMA(payload)

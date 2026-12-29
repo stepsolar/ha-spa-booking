@@ -737,6 +737,16 @@ abbonamento**:
 
 ![Nuovo abbonamento](anteprime/180-nuovo-abbonamento.png)
 
+Mentre compili, a destra c'è il **Riepilogo** (3.38): il totale di ogni
+trattamento (ingressi × prezzo di listino; per la coppia × 2 persone), il
+**totale a listino** e il **prezzo consigliato** per *1 anno* e per *2 anni*,
+con lo sconto e il risparmio. **Usa** sceglie quella validità e scrive il
+prezzo. Se scrivi tu un prezzo, il riepilogo mostra lo sconto reale sul
+listino. Gli sconti consigliati, per default 20% per 1 anno e 10% per 2 anni,
+si cambiano in Configurazione › Notifiche › Abbonamento venduto.
+
+![Riepilogo del nuovo abbonamento](anteprime/186-abbonamento-riepilogo.png)
+
 Nel filtro **Abbonamenti** ogni abbonamento mostra la barra degli ingressi di
 ogni trattamento («3 di 10 usati · restano 7») e la scadenza. Sotto ci sono i
 pulsanti:
