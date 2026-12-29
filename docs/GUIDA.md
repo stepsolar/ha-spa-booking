@@ -276,7 +276,7 @@ prenotazione, un solo messaggio per numero.
 
 *Annulla appuntamento* apre un popup che chiede, per un gruppo, se annullare
 **solo questo** o **tutto il gruppo**, e se **avvisare l'ospite** su
-WhatsApp (con il motivo, se lo scrivi). Gli operatori sono sempre avvisati.
+WhatsApp (con il motivo, se lo scrivi).
 
 ![Annulla](anteprime/70-annulla.png)
 
