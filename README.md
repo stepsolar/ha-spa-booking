@@ -117,6 +117,16 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.39.1** — (serve il riavvio di Home Assistant)
+  - **Conferma dei massaggi di un gruppo**: in Modifica gruppo, «copia dalla
+    prima persona» copiava anche l'identificativo dell'appuntamento. Così
+    tutte le persone venivano salvate con lo stesso codice interno, e la
+    «Conferma» della reception e le risposte delle massaggiatrici su WhatsApp
+    finivano sull'appuntamento di un'altra persona («Non c'è una offerta in
+    attesa di conferma»). Ora ogni persona tiene il suo appuntamento, e al
+    riavvio gli appuntamenti con il codice doppio ne ricevono uno nuovo (nello
+    storico: «Corretta · Identificativo»).
+
 - **v3.39.0** — (basta ricaricare la pagina)
   - **PDF dell'abbonamento**: **Anteprima PDF** nel riepilogo del nuovo
     abbonamento, e **PDF** in ogni abbonamento, da vedere, scaricare o inviare.

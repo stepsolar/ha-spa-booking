@@ -813,6 +813,33 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
         """Return the most recent external WhatsApp message, or None."""
         return self._external_messages[0] if self._external_messages else None
 
+    def _repair_duplicate_appointment_ids(self) -> bool:
+        """Give each appointment its own id again (3.39.1).
+
+        Before 3.39.1 «copia dalla prima persona» in Modifica gruppo saved
+        every person with the first person's id: the reception's «Conferma»
+        and the masseuses' replies then found the wrong appointment. The
+        first keeps the id; the others get a new one, with a line in their
+        history.
+        """
+        seen: set[str] = set()
+        changed = False
+        for appointment in self.appointments:
+            if appointment["id"] not in seen:
+                seen.add(appointment["id"])
+                continue
+            old = appointment["id"]
+            appointment["id"] = _new_id("appt")
+            seen.add(appointment["id"])
+            appointment.setdefault("history", []).append({
+                "at": dt_util.utcnow().isoformat(timespec="seconds"), "by": "Spa Booking", "by_id": "",
+                "action": "Corretta",
+                "changes": [{"field": "id", "label": "Identificativo", "old": old, "new": appointment["id"]}],
+            })
+            _LOGGER.warning("Appuntamento con id doppio %s: nuovo id %s", old, appointment["id"])
+            changed = True
+        return changed
+
     def _upgrade(self, raw: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         """Normalise a stored or imported archive, upgrading older layouts.
 
@@ -829,6 +856,8 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
             raw = {**raw, KEY_SETTINGS: default_settings()}
 
         self._data = _normalise(raw)
+        if self._repair_duplicate_appointment_ids():
+            stale = True
         if self._migrate_operator_treatments():
             stale = True
         if self._migrate_appointment_batch_ids():
@@ -6308,12 +6337,23 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
             self._current_user_id = user_id
             prepared: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
             kept_ids: set[str] = set()
+            seen_ids: set[str] = set()
             try:
                 for raw_row in rows:
                     if not isinstance(raw_row, dict):
                         raise ValidationError("Voce batch non valida")
                     row = dict(raw_row)
                     rid = str(row.get("appointment_id") or "").strip() or None
+                    # 3.39.1: one appointment is one row. A second row with
+                    # the same id (a person copied onto another) is a new
+                    # appointment, never a second copy with the same id.
+                    if rid and rid in seen_ids:
+                        twin = id_map.get(rid) or {}
+                        if row.get("client_id") is None and twin.get("client_id"):
+                            row["client_id"] = twin["client_id"]
+                        rid = None
+                    if rid:
+                        seen_ids.add(rid)
                     existing_appt = id_map.get(rid) if rid else None
 
                     treatment_id = str(

@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.39.0";
+const CARD_VERSION = "3.39.1";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -2631,8 +2631,14 @@ class SpaBookingCard extends HTMLElement {
    * treatment that person is now getting, so the picker falls back to
    * "Automatica" whenever the copied treatment is out of her reach. */
   _copyInto(target, source) {
-    const copy = this._treatmentsOf(source).map((t) => {
+    // 3.39.1: in Modifica gruppo each person keeps her own appointments: the
+    // copy must not carry the first person's ids, or every person is saved
+    // as the same appointment (and a masseuse's «conferma» lands on another).
+    const own = this._treatmentsOf(target).map((t) => t.appointment_id).filter(Boolean);
+    const copy = this._treatmentsOf(source).map((t, n) => {
       const next = { ...t, uid: this._uid() };
+      delete next.appointment_id;
+      if (own[n]) next.appointment_id = own[n];
       const treatment = this._lookup.treatment.get(next.treatment_id);
       if (
         next.operator_id &&
