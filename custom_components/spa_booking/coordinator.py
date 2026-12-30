@@ -6348,6 +6348,9 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
                     # the same id (a person copied onto another) is a new
                     # appointment, never a second copy with the same id.
                     if rid and rid in seen_ids:
+                        twin = id_map.get(rid) or {}
+                        if row.get("client_id") is None and twin.get("client_id"):
+                            row["client_id"] = twin["client_id"]
                         rid = None
                     if rid:
                         seen_ids.add(rid)
