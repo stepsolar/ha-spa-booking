@@ -158,6 +158,14 @@ appuntamenti; *Apri la giornata* (o il doppio clic) passa alla timeline.
 
 ---
 
+### Richieste dall'Agenda (3.40)
+
+Accanto a *Timeline · Elenco · Mese* c'è il pulsante **Richieste**. Il numero
+arancione dice quante richieste sono ancora **da confermare**. Toccandolo si
+apre Nuovo › Lista richieste. Lo vede solo chi può aprire la Lista richieste.
+
+![Richieste in agenda](anteprime/188-agenda-richieste.png)
+
 ### Schermi grandi (3.35)
 
 Su uno schermo grande, oltre 1400 pixel, l'Agenda usa **tutta la larghezza**.

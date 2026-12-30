@@ -117,6 +117,11 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.40.0** — (basta ricaricare la pagina)
+  - **Richieste in Agenda**: accanto a Timeline · Elenco · Mese c'è il
+    pulsante **Richieste**, con il numero delle richieste da confermare. Apre
+    Nuovo › Lista richieste.
+
 - **v3.39.1** — (serve il riavvio di Home Assistant)
   - **Conferma dei massaggi di un gruppo**: in Modifica gruppo, «copia dalla
     prima persona» copiava anche l'identificativo dell'appuntamento. Così

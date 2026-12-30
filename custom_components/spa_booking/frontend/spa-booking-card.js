@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.39.1";
+const CARD_VERSION = "3.40.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -11068,7 +11068,17 @@ class SpaBookingCard extends HTMLElement {
           } else { this._agendaTab = "agenda"; this._agendaView = id; }
           this._render();
         } },
-      }, el("ha-icon", { icon }), el("span", { class: "btn-label" }, text))));
+      }, el("ha-icon", { icon }), el("span", { class: "btn-label" }, text))),
+      // 3.40.0: the request list, one tap from the Agenda, with how many
+      // are still to confirm.
+      this._visibleNuovoTabs().some((tab) => tab.id === "lista") ? (() => {
+        const waiting = (this._data.requests || []).filter((req) => req.status !== "confirmed").length;
+        return el("button", {
+          type: "button", class: "ag-req", title: waiting ? `${waiting} richieste da confermare` : "Lista richieste",
+          on: { click: () => { this._nuovoTab = "lista"; this._goTab("nuovo"); } },
+        }, el("ha-icon", { icon: "mdi:clipboard-check-outline" }), el("span", { class: "btn-label" }, "Richieste"),
+        waiting ? el("span", { class: "ag-req-badge" }, waiting > 99 ? "99+" : String(waiting)) : null);
+      })() : null);
   }
 
   /**
@@ -28560,6 +28570,9 @@ class SpaBookingCard extends HTMLElement {
       .ag-views ha-icon { --mdc-icon-size: 16px; }
       .ag-views button { display: inline-flex; align-items: center; gap: 6px; }
       .ag-week-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+      .ag-views .ag-req { position: relative; }
+      .ag-req-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
+        padding: 0 5px; margin-left: 2px; border-radius: 9px; background: #f59e0b; color: #1f1300; font-size: 11px; font-weight: 800; }
       /* 3.35.0: the Agenda as wide as the screen; past 1400 px the days keep
          their size (more of them in the strip) and the side column grows. */
       .wrap.ag-full { max-width: none; padding-left: 24px; padding-right: 24px; }
