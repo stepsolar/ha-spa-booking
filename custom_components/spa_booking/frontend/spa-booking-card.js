@@ -7357,7 +7357,7 @@ class SpaBookingCard extends HTMLElement {
           [true, "Sì, invia il messaggio di annullamento", opNames],
           [false, "No", ""],
         ]) : el("div", { class: "dim small" }, "Nessuna massaggiatrice su questi appuntamenti.")),
-      el("label", { class: "field" }, el("span", {}, "Motivo (nel messaggio all'ospite)"),
+      el("label", { class: "field" }, el("span", {}, "Motivo (facoltativo, resta nello storico)"),
         el("input", { class: "input", value: draft.reason || "", placeholder: "facoltativo",
           on: { input: (e) => { draft.reason = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
       el("div", { class: "row" }, el("span", { class: "spacer" }),
