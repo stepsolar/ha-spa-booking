@@ -18,7 +18,7 @@
  */
 
 const DOMAIN = "spa_booking";
-const CARD_VERSION = "3.40.0";
+const CARD_VERSION = "3.41.0";
 
 // Window of the "Uscite" panel at the top of the agenda: it opens this many
 // minutes before an appointment ends and lingers this many minutes after,
@@ -3730,6 +3730,7 @@ class SpaBookingCard extends HTMLElement {
       send_deposit_request: "Richiesta acconto inviata all'ospite.",
       send_bank_details: "Estremi bancari inviati all'ospite su WhatsApp.",
       save_agency: "Agenzia salvata.",
+      send_cancellation: "Annullamento inviato.",
       delete_agency: "Agenzia eliminata.",
       set_appointment_agency: "Agenzia dell'appuntamento aggiornata.",
       subscription_use: "Ingresso scalato dall'abbonamento.",
@@ -4551,6 +4552,7 @@ class SpaBookingCard extends HTMLElement {
     if (this._payPopup) add(root, this._renderPayPopup());
     if (this._bankPopup) add(root, this._renderBankPopup());
     if (this._pdfView) add(root, this._renderPdfView());
+    if (this._resendCancel) add(root, this._renderResendCancel());
     if (this._cancelPopup) add(root, this._renderCancelPopup());
     if (this._loyaltyPopup) add(root, this._renderLoyaltyPopup());
     if (this._gatePopup) add(root, this._renderGatePopup());
@@ -6502,6 +6504,11 @@ class SpaBookingCard extends HTMLElement {
         on: { click: () => this._closeAnd(() => this._confirmCancel(appointment)) } },
         el("ha-icon", { icon: "mdi:calendar-remove" }), "Annulla appuntamento"));
     } else if (canBook) {
+      // 3.41.0: the news of the cancellation, sent (again) by hand.
+      const noticed = appointment.cancel_notice_guest_at || appointment.cancel_notice_operators_at;
+      footer.appendChild(el("button", { class: "btn small", disabled: this._busy,
+        on: { click: () => this._closeAnd(() => this._openResendCancel(appointment)) } },
+        el("ha-icon", { icon: "mdi:send-outline" }), noticed ? "Reinvia annullamento" : "Invia annullamento"));
       footer.appendChild(el("button", { class: "btn small danger", disabled: this._busy,
         on: { click: () => this._closeAnd(() => this._confirmDeleteAppointment(appointment)) } },
         el("ha-icon", { icon: "mdi:delete" }), "Elimina definitivamente"));
@@ -7109,6 +7116,14 @@ class SpaBookingCard extends HTMLElement {
     } else if (canOperate) {
       actions.appendChild(
         el("button", {
+          class: "btn small",
+          title: appointment.cancel_notice_guest_at || appointment.cancel_notice_operators_at ? "Reinvia annullamento" : "Invia annullamento",
+          disabled: this._busy,
+          on: { click: () => this._openResendCancel(appointment) },
+        }, el("ha-icon", { icon: "mdi:send-outline" }))
+      );
+      actions.appendChild(
+        el("button", {
           class: "btn small danger",
           title: "Elimina definitivamente",
           disabled: this._busy,
@@ -7293,6 +7308,70 @@ class SpaBookingCard extends HTMLElement {
           on: { click: () => this._doCancel() },
         }, el("ha-icon", { icon: "mdi:calendar-remove" }),
           draft.whole ? `Annulla ${draft.group.length} appuntamenti` : "Annulla appuntamento")));
+    return el("div", { class: "detail-backdrop", on: { click: (event) => { if (event.target === event.currentTarget) close(); } } }, sheet);
+  }
+
+  /** «Invia annullamento» (3.41.0) on a cancelled appointment. */
+  _openResendCancel(appointment) {
+    const group = appointment.batch_id
+      ? (this._data.appointments || []).filter((a) => a.batch_id === appointment.batch_id && a.status === "cancelled"
+        && a.client_id === appointment.client_id)
+      : [appointment];
+    const phone = ((appointment.client || {}).phone) || ((this._lookup.client.get(appointment.client_id) || {}).phone) || "";
+    this._resendCancel = { appointment, group: group.length ? group : [appointment], phone,
+      whole: group.length > 1, notify: !!phone, notifyOps: group.some((a) => a.operator_id), reason: appointment.cancel_reason || "" };
+    this._render();
+  }
+
+  _renderResendCancel() {
+    const draft = this._resendCancel;
+    const close = () => { this._resendCancel = null; this._render(); };
+    const appt = draft.appointment;
+    const start = parseDate(appt.start);
+    const choice = (key, options) => el("div", { class: "cx-choice" }, options.map(([value, title, sub]) => el("button", {
+      type: "button", class: `cx-opt${draft[key] === value ? " on" : ""}`,
+      on: { click: () => { draft[key] = value; this._render(); } },
+    }, el("span", { class: "cx-dot" }), el("span", { class: "cx-text" }, el("b", {}, title), sub ? el("span", { class: "dim small" }, sub) : null))));
+    const targets = draft.whole ? draft.group : [appt];
+    const opNames = [...new Set(targets.filter((a) => a.operator_id).map((a) => this._operatorName(a)).filter(Boolean))].join(", ");
+    const sent = [appt.cancel_notice_guest_at ? `all'ospite ${shortDate(appt.cancel_notice_guest_at)} ${timeOf(parseDate(appt.cancel_notice_guest_at))}` : "",
+      appt.cancel_notice_operators_at ? `alle massaggiatrici ${shortDate(appt.cancel_notice_operators_at)} ${timeOf(parseDate(appt.cancel_notice_operators_at))}` : ""].filter(Boolean).join(" · ");
+    const sheet = el("div", { class: "detail-sheet cx-sheet" },
+      el("h3", {}, el("ha-icon", { icon: "mdi:send-outline" }), " Invia annullamento"),
+      el("div", { class: "cx-what" },
+        el("b", {}, this._clientName(appt)), ` · ${this._treatmentName(appt)}`,
+        start ? el("div", { class: "dim small" }, `${longDay(start)} alle ${timeOf(start)}${appt.code ? ` · ${appt.code}` : ""} · annullato`) : null,
+        sent ? el("div", { class: "dim small" }, `Già inviato ${sent}`) : null),
+      draft.group.length > 1 ? el("div", { class: "field" }, el("span", {}, `Nella prenotazione sono annullati ${draft.group.length} appuntamenti. Per quali?`),
+        choice("whole", [
+          [true, `Tutta la prenotazione (${draft.group.length})`, draft.group.map((a) => this._treatmentName(a)).join(", ")],
+          [false, "Solo questo appuntamento", ""],
+        ])) : null,
+      el("div", { class: "field" }, el("span", {}, "Avvisare l'ospite?"),
+        draft.phone ? choice("notify", [
+          [true, "Sì, invia il messaggio di annullamento", `Su WhatsApp a ${draft.phone}`],
+          [false, "No", ""],
+        ]) : el("div", { class: "dim small" }, "Il cliente non ha un numero: nessun messaggio.")),
+      el("div", { class: "field" }, el("span", {}, "Avvisare le massaggiatrici?"),
+        opNames ? choice("notifyOps", [
+          [true, "Sì, invia il messaggio di annullamento", opNames],
+          [false, "No", ""],
+        ]) : el("div", { class: "dim small" }, "Nessuna massaggiatrice su questi appuntamenti.")),
+      el("label", { class: "field" }, el("span", {}, "Motivo (nel messaggio all'ospite)"),
+        el("input", { class: "input", value: draft.reason || "", placeholder: "facoltativo",
+          on: { input: (e) => { draft.reason = e.target.value; }, keydown: (e) => e.stopPropagation() } })),
+      el("div", { class: "row" }, el("span", { class: "spacer" }),
+        el("button", { class: "btn", on: { click: close } }, "Chiudi"),
+        el("button", { class: "btn primary", disabled: this._busy, on: { click: async () => {
+          const guest = !!(draft.notify && draft.phone);
+          const ops = !!(draft.notifyOps && opNames);
+          if (!guest && !ops) { this._message = { kind: "error", text: "Scegli a chi inviare l'annullamento." }; this._render(); return; }
+          this._resendCancel = null;
+          try {
+            await this._call("send_cancellation", { appointment_id: appt.id, whole_group: !!draft.whole && draft.group.length > 1,
+              notify_guest: guest, notify_operators: ops, reason: draft.reason || "" });
+          } catch (error) { /* shown */ }
+        } } }, el("ha-icon", { icon: "mdi:send" }), "Invia")));
     return el("div", { class: "detail-backdrop", on: { click: (event) => { if (event.target === event.currentTarget) close(); } } }, sheet);
   }
 

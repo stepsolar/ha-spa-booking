@@ -7985,6 +7985,52 @@ class SpaBookingCoordinator(AgenciesMixin, SubscriptionsMixin, DataUpdateCoordin
                 error = str(result.get("error") or error)
         return {"sent": sent, "failed": failed, "error": error}
 
+    async def async_send_cancellation(
+        self, appointment_id: str, *, whole_group: bool = False, notify_guest: bool = True,
+        notify_operators: bool = True, reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Send again, or for the first time, the news of a cancellation (3.41.0).
+
+        For an appointment already cancelled: to the guest (one message for
+        the whole booking with ``whole_group``) and to its masseuses. Every
+        appointment records what went out and when.
+        """
+        appointment = self._find(self.appointments, appointment_id, "Appuntamento")
+        if appointment["status"] != STATUS_CANCELLED:
+            raise ValidationError("L'appuntamento non è annullato")
+        if not notify_guest and not notify_operators:
+            raise ValidationError("Scegli a chi inviare l'annullamento")
+        targets = [appointment]
+        batch = appointment.get("batch_id")
+        if whole_group and batch:
+            targets += [a for a in self.appointments if a is not appointment and a.get("batch_id") == batch
+                        and a.get("status") == STATUS_CANCELLED and a.get("client_id") == appointment.get("client_id")]
+        now = dt_util.utcnow().isoformat(timespec="seconds")
+        if reason is not None:
+            async with self._lock:
+                for item in targets:
+                    item["cancel_reason"] = str(reason).strip()[:300]
+                await self._async_save()
+        guest = None
+        if notify_guest:
+            guest = await self.async_send_cancel_message([a["id"] for a in targets])
+        operators = 0
+        if notify_operators:
+            for item in targets:
+                if not item.get("operator_id"):
+                    continue
+                await self._async_notify_operator(self.appointment_payload(item), "Appuntamento annullato",
+                                                  show_operator=False)
+                operators += 1
+        async with self._lock:
+            for item in targets:
+                if guest and guest.get("sent"):
+                    item["cancel_notice_guest_at"] = now
+                if operators and item.get("operator_id"):
+                    item["cancel_notice_operators_at"] = now
+            await self._async_save()
+        return {"appointment_ids": [a["id"] for a in targets], "guest": guest, "operators": operators}
+
     async def async_delete_appointment(self, appointment_id: str) -> dict[str, Any]:
         """Delete a cancelled appointment for good."""
         async with self._lock:
