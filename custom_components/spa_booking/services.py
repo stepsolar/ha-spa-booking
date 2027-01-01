@@ -193,6 +193,7 @@ SERVICE_AI = "ai"
 SERVICE_SYNC = "sync"
 SERVICE_SEND_DEPOSIT_REQUEST = "send_deposit_request"
 SERVICE_SEND_BANK_DETAILS = "send_bank_details"
+SERVICE_SEND_CANCELLATION = "send_cancellation"
 SERVICE_SEND_PROMO = "send_promo"
 SERVICE_PROMO_AUTOMATIC = "promo_automatico"
 SERVICE_SEND_REMINDERS = "send_reminders"
@@ -351,6 +352,7 @@ ALL_SERVICES = (
     SERVICE_SYNC,
     SERVICE_SEND_DEPOSIT_REQUEST,
     SERVICE_SEND_BANK_DETAILS,
+    SERVICE_SEND_CANCELLATION,
     SERVICE_SEND_REMINDERS,
     SERVICE_SEND_REVIEW_REQUESTS,
     SERVICE_VOUCHER_EXPIRY_REMINDER,
@@ -1693,6 +1695,15 @@ LINK_SUBSCRIPTION_SCHEMA = vol.Schema({
 }, extra=vol.PREVENT_EXTRA)
 SUBSCRIPTION_ABSENT_SCHEMA = vol.Schema({vol.Required(ATTR_APPOINTMENT_ID): cv.string}, extra=vol.PREVENT_EXTRA)
 
+#: 3.41.0: the cancellation sent again from a cancelled appointment.
+SEND_CANCELLATION_SCHEMA = vol.Schema({
+    vol.Required(ATTR_APPOINTMENT_ID): cv.string,
+    vol.Optional("whole_group", default=False): cv.boolean,
+    vol.Optional("notify_guest", default=True): cv.boolean,
+    vol.Optional("notify_operators", default=True): cv.boolean,
+    vol.Optional(ATTR_REASON): vol.Any(None, vol.All(cv.string, vol.Length(max=300))),
+}, extra=vol.PREVENT_EXTRA)
+
 #: 3.33.0: the bank details from any appointment (the balance by default).
 SEND_BANK_DETAILS_SCHEMA = vol.Schema(
     {
@@ -2634,6 +2645,13 @@ async def _async_subscription_absent(call: ServiceCall) -> ServiceResponse:
 
 async def _async_send_subscription(call: ServiceCall) -> ServiceResponse:
     return {"sent": await _coordinator(call).async_send_subscription(call.data["subscription_id"])}
+
+
+async def _async_send_cancellation(call: ServiceCall) -> ServiceResponse:
+    data = call.data
+    return await _coordinator(call).async_send_cancellation(
+        data[ATTR_APPOINTMENT_ID], whole_group=data["whole_group"], notify_guest=data["notify_guest"],
+        notify_operators=data["notify_operators"], reason=data.get(ATTR_REASON))
 
 
 async def _async_send_bank_details(call: ServiceCall) -> ServiceResponse:
@@ -4004,6 +4022,7 @@ _HANDLERS: dict[str, tuple[Any, Any, SupportsResponse]] = {
     SERVICE_LINK_SUBSCRIPTION: (_async_link_subscription, LINK_SUBSCRIPTION_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SUBSCRIPTION_ABSENT: (_async_subscription_absent, SUBSCRIPTION_ABSENT_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SEND_SUBSCRIPTION: (_async_send_subscription, SUBSCRIPTION_ID_SCHEMA, SupportsResponse.ONLY),
+    SERVICE_SEND_CANCELLATION: (_async_send_cancellation, SEND_CANCELLATION_SCHEMA, SupportsResponse.ONLY),
     SERVICE_SEND_BANK_DETAILS: (
         _async_send_bank_details,
         SEND_BANK_DETAILS_SCHEMA,
@@ -4271,6 +4290,7 @@ SERVICE_LEVELS: dict[str, str] = {
     SERVICE_SEND_DEPOSIT_REQUEST: "operator",
     # 3.33.0: the reception only, not the masseuses.
     SERVICE_SEND_BANK_DETAILS: "operator",
+    SERVICE_SEND_CANCELLATION: "operator",
     # 3.34.0: the reception sells and uses subscriptions; administrators
     # change or delete them.
     SERVICE_CREATE_SUBSCRIPTION: "operator",

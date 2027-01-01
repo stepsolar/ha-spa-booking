@@ -117,6 +117,13 @@ apri una pull request: `main` resta sempre installabile.
 
 ## Changelog
 
+- **v3.41.0** — (serve il riavvio di Home Assistant)
+  - **Invia annullamento** sugli appuntamenti annullati, nel dettaglio e
+    nella lista «Annullati». Si apre un popup come quello dell'annullamento:
+    avvisare l'ospite (sì/no), avvisare le massaggiatrici (sì/no), tutta la
+    prenotazione o solo questo appuntamento, e il motivo. L'appuntamento
+    ricorda quando è partito, e il pulsante diventa «Reinvia annullamento».
+
 - **v3.40.0** — (basta ricaricare la pagina)
   - **Richieste in Agenda**: accanto a Timeline · Elenco · Mese c'è il
     pulsante **Richieste**, con il numero delle richieste da confermare. Apre

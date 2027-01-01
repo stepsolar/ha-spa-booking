@@ -299,6 +299,21 @@ L'avviso vale solo per i massaggi, non per l'ingresso Spa.
 
 ![Annullare un massaggio già iniziato](anteprime/185-annulla-massaggio-iniziato.png)
 
+**Invia annullamento** (3.41). Su un appuntamento annullato, nel dettaglio e
+nella lista «Annullati», c'è **Invia annullamento**. Apre un popup simile,
+con queste domande:
+
+- *Avvisare l'ospite?*
+- *Avvisare le massaggiatrici?*
+- se nella prenotazione ci sono altri annullati, *Tutta la prenotazione* o
+  *Solo questo*.
+
+Il motivo si può correggere. Le risposte già scelte sono *sì* e *sì*. Dopo
+l'invio l'appuntamento ricorda che cosa è partito e quando, e il pulsante
+diventa **Reinvia annullamento**.
+
+![Invia annullamento](anteprime/189-invia-annullamento.png)
+
 ---
 
 ## 4. Nuovo appuntamento

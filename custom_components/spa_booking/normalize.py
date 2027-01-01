@@ -2062,6 +2062,9 @@ def _norm_appointment(raw: dict[str, Any]) -> dict[str, Any]:
         # 3.37.0: a massage cancelled once begun or done that still counts for
         # the masseuse (monthly report).
         "counted_for_operator": bool(raw.get("counted_for_operator")),
+        # 3.41.0: when the cancellation went to the guest and the masseuses.
+        "cancel_notice_guest_at": str(raw.get("cancel_notice_guest_at") or ""),
+        "cancel_notice_operators_at": str(raw.get("cancel_notice_operators_at") or ""),
         "cancelled_started": bool(raw.get("cancelled_started")),
         "subscription_price_before": _norm_price_opt(raw.get("subscription_price_before")),
         # The review request is sent once, a few hours after the appointment is

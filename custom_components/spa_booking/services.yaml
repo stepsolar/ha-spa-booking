@@ -1590,6 +1590,34 @@ set_appointment_agency:
       selector:
         text:
 
+send_cancellation:
+  name: Invia annullamento
+  description: >-
+    Per un appuntamento già annullato invia il messaggio di annullamento
+    all'ospite e/o alle massaggiatrici.
+  fields:
+    appointment_id:
+      name: ID appuntamento
+      required: true
+      selector:
+        text:
+    whole_group:
+      name: Tutta la prenotazione
+      selector:
+        boolean:
+    notify_guest:
+      name: All'ospite
+      selector:
+        boolean:
+    notify_operators:
+      name: Alle massaggiatrici
+      selector:
+        boolean:
+    reason:
+      name: Motivo
+      selector:
+        text:
+
 send_bank_details:
   name: Invia estremi bancari all'ospite
   description: >-
